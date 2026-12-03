@@ -1,0 +1,43 @@
+#!/bin/sh
+# salami-brillo: brillo del panel + OSD (wob)
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# Uso: salami-brillo +10 | -10 | 40 | guardar | restaurar | ahora
+D=ae94000.dsi.0
+RUN_DIR=${SALAMI_RUN_DIR:-/run}
+get() { brightnessctl -d "$D" get 2>/dev/null; }
+max() { brightnessctl -d "$D" max 2>/dev/null; }
+
+case "${1:-}" in
+    estado)
+        A=$(get); M=$(max); [ -n "$A" ] && [ -n "$M" ] && echo $(( A * 100 / M )) || echo 0
+        exit 0 ;;
+    guardar)
+        get > $RUN_DIR/salami-brillo.ant 2>/dev/null
+        exit 0 ;;
+    restaurar)
+        [ -s $RUN_DIR/salami-brillo.ant ] && brightnessctl -d "$D" set "$(cat $RUN_DIR/salami-brillo.ant)" >/dev/null 2>&1
+        exit 0 ;;
+    ahora)
+        get; exit 0 ;;
+esac
+
+ACT=$(get); MAX=$(max)
+[ -n "$ACT" ] || ACT=1024
+[ -n "$MAX" ] || MAX=2047
+N="${1:-+10}"
+case "$N" in
+    +*) NV=$(( ACT + MAX * ${N#+} / 100 )) ;;
+    -*) NV=$(( ACT - MAX * ${N#-} / 100 )) ;;
+    *)  NV=$(( MAX * N / 100 )) ;;
+esac
+[ "$NV" -lt 20 ] && NV=20
+[ "$NV" -gt "$MAX" ] && NV=$MAX
+brightnessctl -d "$D" set "$NV" >/dev/null 2>&1
+printf '%s\n' "$(( NV * 100 / MAX ))" > "$RUN_DIR/wob" 2>/dev/null
+exit 0

@@ -1,0 +1,53 @@
+/* SALAMI · variante C «Lienzo» — lanzador en cuadricula (wofi 1.5.3)
+ * Tres columnas, tarjetas grandes con icono del tema Adwaita. Se abre
+ * anclado abajo (location=bottom) para que la mitad superior quede libre. */
+window {
+    background-color: #0c0e13;
+    border: 1px solid rgba(236, 233, 226, 0.07);
+    border-radius: 26px 26px 0 0;
+    font-family: "Noto Sans";
+    font-size: 14px;
+    color: #ece9e2;
+}
+
+#outer-box {
+    margin: 10px;
+    padding: 6px;
+}
+
+#input {
+    margin: 4px 6px 10px 6px;
+    padding: 12px 16px;
+    border: 1px solid rgba(236, 233, 226, 0.08);
+    border-radius: 16px;
+    background-color: #161922;
+    color: #ece9e2;
+    font-size: 15px;
+}
+
+#scroll {
+    margin: 0 2px;
+}
+
+#entry {
+    padding: 12px 8px;
+    margin: 6px;
+    border: 1px solid transparent;
+    border-radius: 18px;
+    background-color: #161922;
+    color: #ece9e2;
+}
+
+#entry:selected {
+    background-color: #202432;
+    border: 1px solid #9bb8ff;
+}
+
+#text {
+    margin-left: 6px;
+    margin-top: 4px;
+}
+
+#img {
+    margin-right: 6px;
+}

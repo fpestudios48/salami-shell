@@ -1,0 +1,22 @@
+#!/bin/sh
+# salami-apps: genera /run/salami-apps con acciones utiles y apps .desktop reales.
+OUT=/run/salami-apps; TMP=/run/salami-apps.tmp; : > "$TMP"
+printf "A|Ajustes|A|/usr/local/bin/salami-ui ajustes\n" >> "$TMP"
+printf "A|Camara|C|/usr/local/bin/salami-ui camara\n" >> "$TMP"
+printf "A|Terminal|T|/usr/local/bin/salami-terminal\n" >> "$TMP"
+printf "A|Ventanas|V|/usr/local/bin/salami-ventanas\n" >> "$TMP"
+printf "A|Panel|P|/usr/local/bin/salami-panel\n" >> "$TMP"
+printf "A|Teclado|T|/usr/local/bin/salami-teclado\n" >> "$TMP"
+printf "A|Rotar|R|/usr/local/bin/salami-rotar\n" >> "$TMP"
+for f in /usr/share/applications/*.desktop; do
+    [ -f "$f" ] || continue
+    grep -q "^NoDisplay=true" "$f" && continue
+    grep -q "^Type=Application" "$f" || continue
+    n=$(grep -m1 "^Name=" "$f" | cut -d= -f2-); e=$(grep -m1 "^Exec=" "$f" | cut -d= -f2-)
+    case "$n" in *"Foot Server"*|*"Foot Client"*|*"About Xfce"*|*"Desktop Preferences"*|*"Preferred Applications"*) continue ;; esac
+    [ -n "$n" ] && [ -n "$e" ] || continue
+    e=$(printf "%s" "$e" | sed -E "s/ *%[fFuUdDnNickvm]//g")
+    g=$(printf "%s" "$n" | cut -c1 | tr "[:lower:]" "[:upper:]")
+    if [ "$n" = "Web" ]; then printf "A|Web|W|/usr/local/bin/salami-navegador\n" >> "$TMP"; else printf "A|%s|%s|gtk-launch %s\n" "$n" "$g" "$(basename "$f")" >> "$TMP"; fi
+done
+mv -f "$TMP" "$OUT"

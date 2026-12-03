@@ -1,0 +1,17 @@
+#!/bin/sh
+# salami-shot: captura de pantalla de la sesion Sway (grim).
+# Uso: salami-shot [salida.png]
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+DIR=${SALAMI_PICTURES_DIR:-/home/Pictures}
+OUT=${1:-$DIR/captura-$(date +%Y%m%d-%H%M%S).png}
+mkdir -p "$(dirname "$OUT")" 2>/dev/null || true
+if grim "$OUT" 2>/dev/null; then
+    printf "%s\n" "$OUT"
+    exit 0
+fi
+echo "salami-shot: grim fallo" >&2
+exit 1

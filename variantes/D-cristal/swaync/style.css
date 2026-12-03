@@ -1,0 +1,131 @@
+/* SALAMI · variante D «Cristal» — panel (swaync 0.12.6 / GTK4)
+ * Vidrio azul frio translucido, tarjetas claras, acento azul. */
+:root {
+    --cc-bg: rgba(14, 24, 38, 0.94);
+    --noti-border-color: rgba(255, 255, 255, 0.22);
+    --noti-bg: 26, 38, 54;
+    --noti-bg-alpha: 0.66;
+    --noti-bg-darker: rgb(18, 28, 42);
+    --noti-bg-hover: rgb(38, 54, 76);
+    --noti-bg-focus: rgba(44, 62, 86, 0.92);
+    --noti-close-bg: rgba(220, 236, 255, 0.10);
+    --noti-close-bg-hover: rgba(220, 236, 255, 0.20);
+    --text-color: rgb(238, 244, 255);
+    --text-color-disabled: rgb(150, 166, 188);
+    --bg-selected: rgb(169, 199, 255);
+    --border-radius: 22px;
+    --notification-icon-size: 48px;
+    --notification-app-icon-size: 18px;
+    --notification-group-icon-size: 24px;
+    --font-size-body: 14px;
+    --font-size-summary: 15px;
+    --hover-transition: background 120ms ease-in-out;
+    --group-collapse-transition: opacity 180ms ease-in-out;
+}
+
+* {
+    font-family: "Noto Sans";
+}
+
+.control-center {
+    background: var(--cc-bg);
+    border: 1px solid var(--noti-border-color);
+    border-bottom: none;
+    border-radius: 28px 28px 0 0;
+    padding: 8px 8px 20px 8px;
+}
+
+.widget-title > label {
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: #f6faff;
+    margin: 6px 12px;
+}
+
+.widget-title > button {
+    background: rgba(220, 236, 255, 0.08);
+    border: 1px solid var(--noti-border-color);
+    border-radius: 999px;
+    color: #d8e6ff;
+    font-size: 0.8rem;
+    padding: 4px 14px;
+    margin: 6px 8px;
+}
+
+.widget-buttons-grid {
+    padding: 2px 6px 10px 6px;
+}
+
+.widget-buttons-grid flowboxchild > button {
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 18px;
+    color: #eaf3ff;
+    font-size: 13px;
+    min-height: 52px;
+    margin: 4px;
+}
+
+.widget-buttons-grid flowboxchild > button:hover {
+    background: rgba(220, 236, 255, 0.14);
+}
+
+.widget-buttons-grid flowboxchild > button.toggle:checked {
+    background: rgba(169, 199, 255, 0.18);
+    border-color: #a9c7ff;
+    color: #ffffff;
+}
+
+.control-center-list {
+    background: transparent;
+}
+
+.control-center-list .notification {
+    background: rgba(var(--noti-bg), var(--noti-bg-alpha));
+    border: 1px solid var(--noti-border-color);
+    border-radius: 20px;
+    margin: 5px 10px;
+}
+
+.notification-row .notification-background {
+    padding: 0;
+}
+
+.notification-row .notification-background .notification .notification-default-action {
+    padding: 10px 12px;
+    border-radius: 20px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
+    color: #f6faff;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
+    color: #b9c8da;
+}
+
+.close-button {
+    background: rgba(220, 236, 255, 0.10);
+    color: #eaf3ff;
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 999px;
+}
+
+.control-center .control-center-list-placeholder {
+    color: #96a6bc;
+    font-size: 0.95rem;
+    margin: 24px;
+}
+
+.floating-notifications .notification {
+    background: rgba(var(--noti-bg), 0.9);
+    border: 1px solid var(--noti-border-color);
+    border-radius: 20px;
+    margin: 8px 14px;
+}
+
+.blank-window {
+    background: rgba(4, 9, 16, 0.60);
+}

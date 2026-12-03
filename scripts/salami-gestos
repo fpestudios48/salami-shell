@@ -1,0 +1,32 @@
+#!/bin/sh
+# salami-gestos: lanza lisgd con el mapa de /root/.config/salami/lisgd.conf
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# El mapa se separa en un fichero legible (lisgd no tiene fichero de config).
+# La rotacion de pantalla (0..3) se traduce a -o para que los gestos sigan
+# siendo relativos a la mano. Si al rotar los gestos salen cambiados, ajustar
+# SALAMI_GESTOS_ORIENTACION (0..3) sin tocar el resto.
+CONF=/root/.config/salami/lisgd.conf
+ROT=$(cat /root/.config/salami/rotacion 2>/dev/null || echo 0)
+case "$ROT" in 0|1|2|3) ;; *) ROT=0 ;; esac
+ORI="${SALAMI_GESTOS_ORIENTACION:-$ROT}"
+
+[ -r "$CONF" ] || { echo "salami-gestos: falta $CONF" >&2; exit 1; }
+pkill -x lisgd 2>/dev/null
+sleep 0.2
+
+set -- -d /dev/input/event2 -s 2.0 -t 200 -m 900 -o "$ORI" -r 20
+while IFS= read -r linea; do
+    case "$linea" in
+        '') continue ;;
+        '#'*) continue ;;
+    esac
+    set -- "$@" -g "$linea"
+done < "$CONF"
+
+exec lisgd "$@"

@@ -1,0 +1,17 @@
+#!/bin/sh
+# salami-red: elegir red WiFi y conectar (terminal para la clave)
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+REDES=$(/usr/local/bin/salami-wifi scan 2>/dev/null | sort -u)
+if [ -z "$REDES" ]; then
+    /usr/local/bin/salami-avisar "WiFi" "No se ven redes; comprueba que wlan0 este arriba."
+    exit 1
+fi
+SEL=$(printf '%s\n' "$REDES" | wofi --dmenu --insensitive --prompt "Red WiFi" --style /root/.config/wofi/style.css)
+[ -n "$SEL" ] || exit 0
+exec foot -e /usr/local/bin/salami-wifi connect "$SEL"

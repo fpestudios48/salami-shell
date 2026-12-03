@@ -1,0 +1,18 @@
+#!/bin/sh
+# salami-gestos-supervise: mantiene lisgd vivo; si muere o se reinicia por rotacion,
+# vuelve a lanzarlo con el mapa actual de /root/.config/salami/lisgd.conf.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR"/wayland-[0-9]* 2>/dev/null | head -1 | xargs -r basename)
+    [ -n "$WAYLAND_DISPLAY" ] && export WAYLAND_DISPLAY
+fi
+if [ -z "${SWAYSOCK:-}" ]; then
+    SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.* 2>/dev/null | head -1)
+    [ -n "$SWAYSOCK" ] && export SWAYSOCK
+fi
+exec 9>/run/salami-gestos-supervise.lock
+if ! flock -n 9; then exit 0; fi
+while :; do
+    /usr/local/bin/salami-gestos
+    sleep 1
+done

@@ -1,0 +1,8 @@
+#!/bin/sh
+# salami-panel-estado: estado compacto para el centro de control.
+if [ -r /usr/local/bin/salami-env.sh ]; then . /usr/local/bin/salami-env.sh; else export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"; fi
+B=$(/usr/local/bin/salami-brillo estado 2>/dev/null); [ -n "$B" ] || B=0
+V=$(/usr/local/bin/salami-volumen estado 2>/dev/null); [ -n "$V" ] || V=0
+BT=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}'); [ -n "$BT" ] || BT=no
+N=$(/usr/local/bin/salami-notifs 2>/dev/null); [ -n "$N" ] || N=0
+printf "brillo=%s\nvolumen=%s\nbt=%s\nnotifs=%s\n" "$B" "$V" "$BT" "$N"

@@ -1,0 +1,29 @@
+#!/bin/sh
+# salami-volumen: volumen del sink por defecto + OSD (wob)
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# Uso: salami-volumen +5 | -5 | mute | mostrar
+RUN_DIR=${SALAMI_RUN_DIR:-/run}
+case "${1:-}" in
+    estado)
+        wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{printf "%d", $2*100}'
+        exit 0 ;;
+    mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+    [0-9]*) wpctl set-volume @DEFAULT_AUDIO_SINK@ "$1%" ;;
+    +*)   wpctl set-volume @DEFAULT_AUDIO_SINK@ "${1#+}%+" ;;
+    -*)   wpctl set-volume @DEFAULT_AUDIO_SINK@ "${1#-}%-" ;;
+    mostrar) ;;
+    *)    echo "uso: salami-volumen +5|-5|mute|mostrar" >&2; exit 1 ;;
+esac
+INFO=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+VOL=$(printf '%s' "$INFO" | awk '{printf "%d", $2*100}')
+case "$INFO" in
+    *MUTED*) VOL=0 ;;
+esac
+printf '%s\n' "${VOL:-0}" > "$RUN_DIR/wob" 2>/dev/null
+exit 0

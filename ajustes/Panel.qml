@@ -1,0 +1,92 @@
+// Panel.qml — Top Menu estilo Sailfish: pantalla completa desde el borde superior.
+import QtQuick
+
+Item {
+    id: raiz
+    property real esc: width / 432.0
+    property color acento: "#7fe6c0"
+    property color texto: "#f2fbf6"
+    property color suave: "#a9c3b7"
+    property bool btActivo: false
+    property int notifs: 0
+
+    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+    Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.73 }
+
+    function actualizar() {
+        var s = puente.leer("/run/salami-estado");
+        if (!s) return;
+        var lineas = s.split("\n");
+        for (var i = 0; i < lineas.length; i++) {
+            var p = lineas[i].split("=");
+            if (p.length < 2) continue;
+            if (p[0] === "brillo") brillo.value = Number(p[1]) / 100.0;
+            else if (p[0] === "volumen") volumen.value = Number(p[1]) / 100.0;
+            else if (p[0] === "bt") btActivo = (p[1] === "yes");
+            else if (p[0] === "notifs") notifs = Number(p[1]);
+        }
+    }
+    Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
+    Timer { id: refresco; interval: 700; repeat: false; onTriggered: raiz.actualizar() }
+
+    Item {
+        id: contenido
+        anchors.fill: parent
+        y: -height
+        Component.onCompleted: y = 0
+        Behavior on y { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+
+        Row {
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 20 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
+            Column { spacing: 1 * raiz.esc
+                Text { id: hora; text: "--:--"; color: raiz.texto; font.pixelSize: 34 * raiz.esc; font.weight: Font.Light }
+                Text { id: fecha; text: ""; color: raiz.suave; font.pixelSize: 11 * raiz.esc } }
+            Item { width: parent.width - 250 * raiz.esc; height: 1 }
+            Rectangle { width: 42 * raiz.esc; height: 42 * raiz.esc; radius: 21 * raiz.esc; color: "transparent"; border.color: "#88e8fff4"; border.width: 1
+                Text { anchors.centerIn: parent; text: "×"; color: raiz.texto; font.pixelSize: 24 * raiz.esc }
+                MouseArea { anchors.fill: parent; onClicked: puente.salir() } }
+        }
+        Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true
+            onTriggered: { var d = new Date(); hora.text = Qt.formatTime(d, "HH:mm"); var dias = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"]; var meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]; fecha.text = dias[d.getDay()] + ", " + d.getDate() + " de " + meses[d.getMonth()] } }
+
+        Text {
+            anchors { left: parent.left; top: parent.top; topMargin: 108 * raiz.esc; leftMargin: 24 * raiz.esc }
+            text: "SALAMI"; color: raiz.acento; font.pixelSize: 13 * raiz.esc; font.letterSpacing: 4 * raiz.esc
+        }
+
+        Grid {
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 138 * raiz.esc; leftMargin: 18 * raiz.esc; rightMargin: 18 * raiz.esc }
+            columns: 4; rowSpacing: 10 * raiz.esc
+            CircleTile { esc: raiz.esc; glyph: "⌁"; label: "Bluetooth"; active: raiz.btActivo; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
+            CircleTile { esc: raiz.esc; glyph: "⟳"; label: "Rotar"; onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
+            CircleTile { esc: raiz.esc; glyph: "▣"; label: "Captura"; onClicked: puente.cmd("/usr/local/bin/salami-shot") }
+            CircleTile { esc: raiz.esc; glyph: "⚙"; label: "Ajustes"; onClicked: { puente.abrir("ajustes"); puente.salir() } }
+            CircleTile { esc: raiz.esc; glyph: "◉"; label: "Camara"; onClicked: { puente.abrir("camara"); puente.salir() } }
+            CircleTile { esc: raiz.esc; glyph: ">_"; label: "Terminal"; onClicked: { puente.salir(); puente.cmd("/usr/local/bin/salami-terminal") } }
+            CircleTile { esc: raiz.esc; glyph: "⊞"; label: "Apps"; onClicked: { puente.abrir("launcher"); puente.salir() } }
+            CircleTile { esc: raiz.esc; glyph: "◔"; label: "Eventos"; onClicked: { puente.abrir("eventos"); puente.salir() } }
+        }
+
+        Column {
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 360 * raiz.esc; leftMargin: 26 * raiz.esc; rightMargin: 26 * raiz.esc }
+            spacing: 2 * raiz.esc
+            Text { text: "Brillo"; color: raiz.suave; font.pixelSize: 11 * raiz.esc }
+            GlassSlider { id: brillo; width: parent.width; esc: raiz.esc; acento: raiz.acento;
+                onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-brillo " + Math.round(v * 100)) } }
+            Text { text: "Volumen"; color: raiz.suave; font.pixelSize: 11 * raiz.esc; topPadding: 8 * raiz.esc }
+            GlassSlider { id: volumen; width: parent.width; esc: raiz.esc; acento: raiz.acento;
+                onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-volumen " + Math.round(v * 100)) } }
+        }
+
+        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 500 * raiz.esc; leftMargin: 26 * raiz.esc; rightMargin: 26 * raiz.esc } height: 1; color: "#33ffffff" }
+
+        Row {
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 526 * raiz.esc; leftMargin: 24 * raiz.esc; rightMargin: 24 * raiz.esc }
+            spacing: 18 * raiz.esc
+            Text { text: "Eventos"; color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: { puente.abrir("eventos"); puente.salir() } } }
+            Item { width: parent.width - 210 * raiz.esc; height: 1 }
+            Text { text: raiz.notifs > 0 ? (raiz.notifs + " notificaciones") : "Sin notificaciones"; color: raiz.suave; font.pixelSize: 11 * raiz.esc }
+        }
+    }
+    CloseBar { esc: raiz.esc }
+}

@@ -1,0 +1,20 @@
+#!/bin/sh
+# salami-ui: cliente ligero del daemon residente; arranca el binario si no hay daemon.
+SOCK=${SALAMI_UI_SOCK:-/tmp/salami-ui}
+MODE=${1:-ajustes}
+if [ -S "$SOCK" ]; then
+    python3 - "$SOCK" "$MODE" <<'PY'
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(1.0)
+try:
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode())
+    s.shutdown(socket.SHUT_WR)
+except Exception:
+    sys.exit(1)
+sys.exit(0)
+PY
+    if [ $? -eq 0 ]; then exit 0; fi
+fi
+exec /usr/local/bin/salami-ui-bin "$MODE"

@@ -1,0 +1,6 @@
+[Unit]
+Description=Synchronize the salami phone clock from the host
+
+[Service]
+Type=oneshot
+ExecStart=/path/to/salami/proyecto-salami/bin/salami-timesync.sh

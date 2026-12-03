@@ -1,0 +1,27 @@
+#!/bin/sh
+# salami-teclado: muestra/oculta el teclado wvkbd
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# wvkbd 0.19.4: --hidden arranca oculto; SIGUSR2 muestra y SIGUSR1 oculta.
+# Uso: salami-teclado [mostrar|ocultar|toggle]
+RUN_DIR=${SALAMI_RUN_DIR:-/run}
+ESTADO="$RUN_DIR/salami-kb.visible"
+PID=$(pidof wvkbd-mobintl)
+if [ -z "$PID" ]; then
+    setsid /usr/local/bin/salami-kb-supervise >/dev/null 2>&1 &
+    sleep 1
+    PID=$(pidof wvkbd-mobintl)
+    [ -z "$PID" ] && exit 0
+fi
+ACCION=${1:-toggle}
+case "$ACCION" in
+    mostrar) kill -USR2 $PID 2>/dev/null || true; echo 1 > $ESTADO 2>/dev/null ;;
+    ocultar) kill -USR1 $PID 2>/dev/null || true; echo 0 > $ESTADO 2>/dev/null ;;
+    *) if [ "$(cat $ESTADO 2>/dev/null)" = "1" ]; then kill -USR1 $PID 2>/dev/null || true; echo 0 > $ESTADO 2>/dev/null; else kill -USR2 $PID 2>/dev/null || true; echo 1 > $ESTADO 2>/dev/null; fi ;;
+esac
+exit 0

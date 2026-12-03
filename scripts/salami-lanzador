@@ -1,0 +1,30 @@
+#!/bin/sh
+# salami-lanzador: abre el launcher de vidrio (salami-ui launcher).
+# Si salami-ui no esta instalado, cae al menu swaynag de siempre.
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+swaync-client --close-panel --skip-wait >/dev/null 2>&1
+if [ -x /usr/local/bin/salami-ui ]; then
+    exec /usr/local/bin/salami-ui launcher
+fi
+# Respaldo: menu swaynag
+pkill -x swaynag 2>/dev/null || true
+LANZADOR_BG=${LANZADOR_BG:-10131a}
+LANZADOR_FG=${LANZADOR_FG:-ece9e2}
+LANZADOR_BTN=${LANZADOR_BTN:-161922}
+LANZADOR_BORDER=${LANZADOR_BORDER:-e8b64c}
+[ -f /root/.config/salami/lanzador.conf ] && . /root/.config/salami/lanzador.conf
+exec swaynag -t warning -e top -y top -f "Noto Sans 11" \
+    --background "$LANZADOR_BG" --text "$LANZADOR_FG" --border "$LANZADOR_BORDER" --border-bottom "$LANZADOR_BORDER" \
+    --button-background "$LANZADOR_BTN" --button-text "$LANZADOR_FG" \
+    --button-padding 8 --button-gap 6 --message-padding 4 \
+    -m "" \
+    -B ">_" "foot" \
+    -B "\u22ef" "/usr/local/bin/salami-panel" \
+    -B "\u25a3" "/usr/local/bin/salami-ventanas" \
+    -B "\u21bb" "/usr/local/bin/salami-rotar" \
+    -B "\u23fb" "/usr/local/bin/salami-energia" \
+    -B "\u2328" "/usr/local/bin/salami-teclado"

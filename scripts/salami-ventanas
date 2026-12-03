@@ -1,0 +1,6 @@
+#!/bin/sh
+# salami-ventanas: abre el conmutador QML de ventanas.
+if [ -r /usr/local/bin/salami-env.sh ]; then . /usr/local/bin/salami-env.sh; else export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"; fi
+pkill -USR1 wvkbd-mobintl 2>/dev/null
+/usr/local/bin/salami-ventanas-list >/dev/null 2>&1
+exec /usr/local/bin/salami-ui ventanas

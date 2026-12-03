@@ -1,0 +1,16 @@
+#!/bin/sh
+# salami-energia: apagar/reiniciar con confirmacion
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# OJO: apaga de verdad (sin sesion de usuario que cerrar). Uso experimental.
+SEL=$(printf 'Apagar\nReiniciar\nCancelar\n' | wofi --dmenu --insensitive --prompt "Energia" --style /root/.config/wofi/style.css)
+case "$SEL" in
+    Apagar)    /sbin/poweroff -f ;;
+    Reiniciar) /sbin/reboot -f ;;
+esac
+exit 0

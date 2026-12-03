@@ -1,0 +1,7 @@
+#!/bin/sh
+# salami-camara-estado: imprime 1 si la camara IMX890 esta lista, 0 si no.
+if /usr/local/bin/salami-camara-prep >/dev/null 2>&1; then
+    if media-ctl -d /dev/media0 -p 2>/dev/null | grep -q imx890; then echo 1; else echo 0; fi
+else
+    echo 0
+fi

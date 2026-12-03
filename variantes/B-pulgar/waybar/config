@@ -1,0 +1,32 @@
+// SALAMI · variante B «Pulgar» — dock de una mano
+// waybar 0.15.0. 64 dp de alto: estado a los lados, cinco destinos en el
+// centro con blancos de ~64x48 dp. Todo lo esencial esta a un toque.
+{
+    "layer": "top",
+    "position": "bottom",
+    "height": 64,
+    "spacing": 0,
+    "modules-left": ["clock"],
+    "modules-center": ["custom/atras", "custom/inicio", "custom/apps", "custom/panel", "custom/ventanas"],
+    "modules-right": ["battery"],
+
+    "clock": {
+        "format": "{:%H:%M}",
+        "tooltip-format": "{:%A %d de %B de %Y}",
+        "on-click": "/usr/local/bin/salami-panel"
+    },
+    "battery": {
+        "bat": "qcom-battmgr-bat",
+        "interval": 20,
+        "states": { "warning": 25, "critical": 12 },
+        "format": "{capacity} %",
+        "format-charging": "{capacity} % ↯",
+        "tooltip": false,
+        "on-click": "/usr/local/bin/salami-panel"
+    },
+    "custom/atras":   { "format": "←",    "tooltip": false, "on-click": "/usr/local/bin/salami-atras" },
+    "custom/inicio":  { "format": "⌂",   "tooltip": false, "on-click": "/usr/local/bin/salami-inicio" },
+    "custom/apps":    { "format": "⊞",     "tooltip": false, "on-click": "/usr/local/bin/salami-lanzador" },
+    "custom/panel":   { "format": "⋯",    "tooltip": false, "on-click": "/usr/local/bin/salami-panel" },
+    "custom/ventanas":{ "format": "▣", "tooltip": false, "on-click": "/usr/local/bin/salami-ventanas" }
+}

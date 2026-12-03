@@ -1,0 +1,134 @@
+/* SALAMI · variante C «Lienzo» — panel inferior (swaync 0.12.6 / GTK4)
+ * Hoja inferior a sangre, esquinas superiores de 26 px, cuadricula 4x3 de
+ * accesos y notificaciones debajo. Los toasts llegan arriba (positionY=top). */
+:root {
+    --cc-bg: rgba(12, 14, 19, 0.97);
+    --noti-border-color: rgba(236, 233, 226, 0.08);
+    --noti-bg: 22, 25, 34;
+    --noti-bg-alpha: 0.96;
+    --noti-bg-darker: rgb(15, 17, 23);
+    --noti-bg-hover: rgb(30, 34, 45);
+    --noti-bg-focus: rgba(32, 36, 48, 0.9);
+    --noti-close-bg: rgba(236, 233, 226, 0.08);
+    --noti-close-bg-hover: rgba(236, 233, 226, 0.16);
+    --text-color: rgb(236, 233, 226);
+    --text-color-disabled: rgb(143, 143, 154);
+    --bg-selected: rgb(155, 184, 255);
+    --border-radius: 18px;
+    --notification-icon-size: 48px;
+    --notification-app-icon-size: 18px;
+    --notification-group-icon-size: 24px;
+    --font-size-body: 14px;
+    --font-size-summary: 15px;
+    --hover-transition: background 120ms ease-in-out;
+    --group-collapse-transition: opacity 180ms ease-in-out;
+}
+
+* {
+    font-family: "Noto Sans";
+}
+
+.control-center {
+    background: var(--cc-bg);
+    border: 1px solid var(--noti-border-color);
+    border-bottom: none;
+    border-radius: 26px 26px 0 0;
+    padding: 6px 6px 18px 6px;
+}
+
+.widget-title > label {
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: #f4f1ea;
+    margin: 6px 10px;
+}
+
+.widget-title > button {
+    background: rgba(236, 233, 226, 0.07);
+    border: 1px solid var(--noti-border-color);
+    border-radius: 999px;
+    color: #c9c6bf;
+    font-size: 0.8rem;
+    padding: 4px 14px;
+    margin: 6px 8px;
+}
+
+.widget-buttons-grid {
+    padding: 2px 6px 8px 6px;
+}
+
+.widget-buttons-grid flowboxchild > button {
+    background: #161922;
+    border: 1px solid rgba(236, 233, 226, 0.06);
+    border-radius: 18px;
+    color: #ece9e2;
+    font-size: 13px;
+    min-height: 52px;
+    margin: 4px;
+}
+
+.widget-buttons-grid flowboxchild > button:hover {
+    background: #202432;
+}
+
+.widget-buttons-grid flowboxchild > button.toggle:checked {
+    background: #171c2a;
+    border-color: #9bb8ff;
+    color: #9bb8ff;
+}
+
+.control-center-list {
+    background: transparent;
+}
+
+.control-center-list .notification {
+    background: rgba(var(--noti-bg), var(--noti-bg-alpha));
+    border-radius: 18px;
+    margin: 5px 10px;
+}
+
+.notification-row .notification-background {
+    padding: 0;
+}
+
+.notification-row .notification-background .notification .notification-default-action {
+    padding: 10px 12px;
+    border-radius: 18px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
+    color: #f4f1ea;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
+    color: #b9b6ae;
+}
+
+.close-button {
+    background: rgba(236, 233, 226, 0.08);
+    color: #ece9e2;
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 999px;
+}
+
+.control-center .control-center-list-placeholder {
+    color: #8f8f9a;
+    font-size: 0.95rem;
+    margin: 24px;
+}
+
+/* Toasts (notificacion flotante) */
+.floating-notifications .notification {
+    background: rgba(var(--noti-bg), 0.97);
+    border: 1px solid var(--noti-border-color);
+    border-radius: 18px;
+    margin: 8px 14px;
+}
+
+/* Velo detras del panel: el "blank-window" de swaync es transparente por
+ * defecto; con esta regla el fondo se oscurece y el panel gana contraste. */
+.blank-window {
+    background: rgba(4, 5, 8, 0.55);
+}

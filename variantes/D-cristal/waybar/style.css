@@ -1,0 +1,30 @@
+/* SALAMI · variante D — barra de estado superior plana (waybar 0.15 / GTK3) */
+* {
+    font-family: "Noto Sans";
+    font-size: 12px;
+    color: #e8f5ee;
+    border: none;
+    border-radius: 0;
+}
+window#waybar {
+    background: rgba(3, 10, 8, 0.45);
+}
+#clock,
+#battery,
+#custom-notifs {
+    background: transparent;
+    padding: 0 14px;
+    margin: 0;
+    min-height: 0;
+}
+#clock {
+    font-size: 13px;
+    color: #ffffff;
+}
+#battery { color: #cfe8dc; }
+#battery.charging { color: #7fe6c0; }
+#battery.warning { color: #ffd9a0; }
+#battery.critical { color: #ff9b8f; }
+#custom-notifs { color: #7fe6c0; font-size: 14px; }
+
+#battery, #custom-notifs { margin-right: 4px; }

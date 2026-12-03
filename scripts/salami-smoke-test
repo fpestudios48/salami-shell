@@ -1,0 +1,23 @@
+#!/bin/sh
+# salami-smoke-test: comprobaciones basicas de la shell y servicios del movil.
+ok=0; fail=0
+check() { name=$1; shift; if "$@" >/dev/null 2>&1; then echo "PASS $name"; ok=$((ok+1)); else echo "FAIL $name"; fail=$((fail+1)); fi; }
+check waybar pidof waybar
+check lisgd pidof lisgd
+check wvkbd pidof wvkbd-mobintl
+check estado test -s /run/salami-estado
+check estado-service pgrep -f salami-estado-service
+check daemon test -S /tmp/salami-ui
+check qml test -f /usr/local/share/salami/ui/Panel.qml
+check galeria test -f /usr/local/share/salami/ui/Galeria.qml
+check snapshot test -x /usr/local/bin/salami-snapshot
+check fotos test -s /run/salami-fotos
+check video6 test -e /dev/video6
+if python3 - <<PY 2>/dev/null
+import urllib.request
+op=urllib.request.build_opener(urllib.request.ProxyHandler({"http":"http://127.0.0.1:3129"}))
+op.open("http://example.com", timeout=6)
+PY
+then echo "PASS red"; ok=$((ok+1)); else echo "FAIL red"; fail=$((fail+1)); fi
+echo "RESULT ok=$ok fail=$fail"
+[ "$fail" = 0 ]

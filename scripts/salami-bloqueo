@@ -1,0 +1,24 @@
+#!/bin/sh
+# salami-bloqueo: bloquea solo si hay clave de root; evita dejar el movil sin salida
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# swaylock usa PAM. Con root sin clave (estado de fabrica de esta sesion) PAM
+# rechaza todo: seria IMPOSIBLE desbloquear. Por eso se comprueba /etc/shadow
+# y, si no hay clave, se avisa y se sale. Ver el doc (riesgo R2).
+swaync-client --close-panel --skip-wait >/dev/null 2>&1
+pkill -USR1 wvkbd-mobintl 2>/dev/null
+
+HASH=$(awk -F: '$1=="root"{print $2}' /etc/shadow 2>/dev/null)
+if [ -n "$HASH" ] && [ ${#HASH} -ge 20 ]; then
+    exec swaylock -f -C /root/.config/swaylock/config
+fi
+
+/usr/local/bin/salami-avisar "Bloqueo no disponible" \
+    "Define una clave de root (passwd) para activar la pantalla de bloqueo del prototipo."
+echo "salami-bloqueo: root sin clave; no se bloquea (evita trampa sin salida)" >&2
+exit 3

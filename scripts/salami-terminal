@@ -1,0 +1,6 @@
+#!/bin/sh
+# salami-terminal: terminal con teclado en pantalla.
+if [ -r /usr/local/bin/salami-env.sh ]; then . /usr/local/bin/salami-env.sh; else export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"; fi
+/usr/local/bin/salami-teclado mostrar
+foot "$@"
+/usr/local/bin/salami-teclado ocultar

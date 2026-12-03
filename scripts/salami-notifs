@@ -1,0 +1,15 @@
+#!/bin/sh
+# salami-notifs: cuenta de notificaciones para la capsula de waybar.
+# Imprime vacio si no hay notificaciones (waybar oculta el modulo con hide-empty-text).
+# Para pruebas manuales: crear /tmp/salami-notif-test con un numero y se usa ese valor.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+TESTFILE=${SALAMI_NOTIF_TEST:-/tmp/salami-notif-test}
+if [ -f "$TESTFILE" ]; then
+    n=$(tr -dc "0-9" < "$TESTFILE")
+else
+    n=$(timeout 2 swaync-client --count 2>/dev/null | tr -dc "0-9")
+fi
+[ -n "$n" ] || exit 0
+[ "$n" = "0" ] && exit 0
+printf "%s" "$n"

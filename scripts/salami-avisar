@@ -1,0 +1,18 @@
+#!/bin/sh
+# salami-avisar: notificacion de escritorio (swaync) sin libnotify
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+if [ -r /usr/local/bin/salami-env.sh ]; then
+    . /usr/local/bin/salami-env.sh
+else
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+fi
+
+# Uso: salami-avisar "titulo" "cuerpo"
+TITULO="${1:-salami}"
+CUERPO="${2:-}"
+gdbus call --session \
+    --dest org.freedesktop.Notifications \
+    --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify \
+    "salami" 0 "" "$TITULO" "$CUERPO" "[]" "{}" 6 >/dev/null 2>&1
+exit 0
