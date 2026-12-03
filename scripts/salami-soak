@@ -1,0 +1,62 @@
+#!/bin/sh
+# salami-soak: mide el consumo del movil (bateria, voltaje, corriente, temperatura) en /home/soak.csv.
+# uso: salami-soak start [minutos] | stop | status | suspender <segundos> | informe
+BAT=/sys/class/power_supply/qcom-battmgr-bat
+LOG=/home/soak.csv
+PIDF=/run/salami-soak.pid
+
+muestra() {
+    [ -r "$BAT/capacity" ] || return 0
+    printf '%s,%s,%s,%s,%s,%s,%s,%s\n' \
+        "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S')" \
+        "$(cut -d' ' -f1 /proc/uptime)" "$(cat "$BAT/capacity" 2>/dev/null)" \
+        "$(cat "$BAT/status" 2>/dev/null)" "$(cat "$BAT/voltage_now" 2>/dev/null)" \
+        "$(cat "$BAT/current_now" 2>/dev/null)" "$(cat "$BAT/temp" 2>/dev/null)" >> "$LOG"
+}
+
+start() {
+    MIN=${1:-60}
+    if [ -s "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; then echo "ya en marcha (pid $(cat "$PIDF"))"; exit 0; fi
+    [ -s "$LOG" ] || echo 'epoch,iso,uptime_s,cap_pct,status,volt_uV,curr_uA,temp_dC' > "$LOG"
+    setsid sh -c "echo \$\$ > $PIDF; i=0; while [ \$i -lt $MIN ]; do $0 muestra >/dev/null 2>&1; sleep 60; i=\$((i+1)); done; rm -f $PIDF" >/dev/null 2>&1 &
+    sleep 1; echo "midiendo $MIN min -> $LOG (pid $(cat "$PIDF" 2>/dev/null))"
+}
+
+stop() {
+    [ -s "$PIDF" ] && kill "$(cat "$PIDF")" 2>/dev/null; rm -f "$PIDF"; echo "parado"
+}
+
+status() {
+    if [ -s "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; then echo "en marcha (pid $(cat "$PIDF"))"; else echo "parado"; fi
+    echo "muestras: $(( $(wc -l < "$LOG" 2>/dev/null || echo 1) - 1 ))"
+    muestra; tail -1 "$LOG" 2>/dev/null
+}
+
+suspender() {
+    SEG=${1:-30}
+    muestra
+    NOW=$(date +%s)
+    echo 0 > /sys/class/rtc/rtc0/wakealarm 2>/dev/null
+    echo $((NOW+SEG)) > /sys/class/rtc/rtc0/wakealarm || { echo "no puedo programar el RTC"; exit 1; }
+    echo "AVISO: prueba de suspension; requiere tener el movil a mano (el USB puede no volver)."
+    echo "suspendiendo ${SEG}s (despertar por RTC)"
+    sync
+    echo mem > /sys/power/state
+    muestra
+    echo "despierto; success=$(cat /sys/power/suspend_stats/success) fail=$(cat /sys/power/suspend_stats/fail)"
+}
+
+informe() {
+    [ -s "$LOG" ] || { echo "no hay medidas"; exit 1; }
+    awk -F, 'NR==1{next} {n++; if(n==1){c0=$4; t0=$1; v0=$6} c1=$4; t1=$1; v1=$6; s[$5]++; cur+=$7} END{if(n>0){printf "muestras: %d\nhoras: %.2f\nbateria: %s%% -> %s%%\nvoltaje: %s uV -> %s uV\ncorriente media: %.0f uA\n", n, (t1-t0)/3600.0, c0, c1, v0, v1, cur/n}}' "$LOG"
+}
+
+case "${1:-status}" in
+    start) shift; start "$@" ;;
+    stop) stop ;;
+    status) status ;;
+    suspender) shift; suspender "$@" ;;
+    informe) informe ;;
+    muestra) muestra ;;
+    *) echo "uso: $0 start [min]|stop|status|suspender <seg>|informe" >&2; exit 2 ;;
+esac
