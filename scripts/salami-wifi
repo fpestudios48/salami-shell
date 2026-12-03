@@ -1,0 +1,88 @@
+#!/bin/sh
+# salami-wifi: WiFi nativo (ath12k) sin NetworkManager.
+# uso: salami-wifi scan | connect <ssid> | disconnect | status | autostart | off
+# La clave no se guarda en claro: se convierte a PSK (PBKDF2-SHA1) al conectar.
+CONF=/root/.config/wpa_supplicant.conf
+IF=wlan0
+LOG=/tmp/salami-wifi.log
+
+subir() { ip link set "$IF" up 2>/dev/null; }
+
+scan() {
+    subir
+    iw dev "$IF" scan 2>/dev/null |
+        awk '/^[ \t]*SSID:/ { sub(/^[ \t]*SSID:[ \t]*/, ""); if ($0 != "") print }' |
+        awk '!visto[$0]++'
+}
+
+estado() {
+    ENLACE=$(iw dev "$IF" link 2>/dev/null)
+    case "$ENLACE" in
+        *"Connected to"*)
+            SSID=$(printf '%s\n' "$ENLACE" | awk -F': ' '/SSID:/{print $2; exit}')
+            SIG=$(printf '%s\n' "$ENLACE" | awk '/signal:/{print $2}')
+            DIR=$(ip -4 -o addr show "$IF" 2>/dev/null | awk '{print $4}')
+            echo "ssid=${SSID} signal=${SIG} ip=${DIR:-sin-ip}"
+            ;;
+        *) echo "desconectado" ;;
+    esac
+}
+
+conectar() {
+    SSID=${1:-}
+    [ -n "$SSID" ] || { echo "uso: salami-wifi connect <ssid>" >&2; exit 2; }
+    case "$SSID" in *'"'*|*'\\'*) echo "SSID no soportado" >&2; exit 2 ;; esac
+    printf 'Clave de %s: ' "$SSID" >&2
+    stty -echo 2>/dev/null || true
+    IFS= read -r CLAVE
+    stty echo 2>/dev/null || true
+    printf '\n' >&2
+    [ -n "$CLAVE" ] || { echo "clave vacia" >&2; exit 2; }
+    PSK=$(printf '%s' "$CLAVE" | python3 -c 'import hashlib,sys
+pw=sys.stdin.buffer.read()
+ssid=sys.argv[1].encode()
+print(hashlib.pbkdf2_hmac("sha1",pw,ssid,4096,32).hex())' "$SSID") || { echo "no puedo calcular la PSK" >&2; exit 3; }
+    mkdir -p /root/.config && chmod 700 /root/.config
+    [ -f "$CONF" ] || printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=1\n\n' > "$CONF"
+    grep -q "ssid=\"$SSID\"" "$CONF" 2>/dev/null ||
+        printf 'network={\n\tssid="%s"\n\tpsk=%s\n}\n\n' "$SSID" "$PSK" >> "$CONF"
+    chmod 600 "$CONF"
+    subir
+    killall wpa_supplicant 2>/dev/null
+    sleep 1
+    wpa_supplicant -B -i "$IF" -c "$CONF" -D nl80211 >>"$LOG" 2>&1
+    sleep 3
+    ( udhcpc -q -n -t 8 -i "$IF" >>"$LOG" 2>&1 & )
+    sleep 5
+    estado
+}
+
+desconectar() {
+    wpa_cli -i "$IF" disconnect >/dev/null 2>&1 || true
+    ip addr flush dev "$IF" 2>/dev/null
+    echo "desconectado"
+}
+
+autostart() {
+    [ -s "$CONF" ] || exit 0
+    subir
+    pgrep -x wpa_supplicant >/dev/null 2>&1 || wpa_supplicant -B -i "$IF" -c "$CONF" -D nl80211 >>"$LOG" 2>&1
+    sleep 3
+    ip -4 addr show "$IF" 2>/dev/null | grep -q 'inet ' || ( udhcpc -q -n -t 8 -i "$IF" >>"$LOG" 2>&1 & )
+}
+
+apagar() {
+    killall wpa_supplicant 2>/dev/null
+    ip link set "$IF" down 2>/dev/null
+    echo "wifi apagado"
+}
+
+case "${1:-}" in
+    scan) scan ;;
+    connect) shift; conectar "$@" ;;
+    disconnect) desconectar ;;
+    status) estado ;;
+    autostart) autostart ;;
+    off) apagar ;;
+    *) echo "uso: $0 scan|connect <ssid>|disconnect|status|autostart|off" >&2; exit 2 ;;
+esac

@@ -10,7 +10,7 @@ a photo gallery and camera capture helpers.
 - Terminal/browser keyboard wrappers, brightness/volume/Bluetooth helpers and a smoke test.
 - Camera preview and snapshot capture depend on `salami-camera-cphy` and its daily kernel.
 - Known limits: camera colour/white balance is not calibrated; Squeekboard layouts are absent and
-  wvkbd is used; the device does not provide calls/SMS or native Wi-Fi yet.
+  wvkbd is used; native Wi-Fi works with `salami-red`/`salami-wifi`, calls/SMS are not provided.
 
 ## Layout
 

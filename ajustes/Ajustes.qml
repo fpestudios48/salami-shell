@@ -47,6 +47,7 @@ Item {
             SailRow { width: parent.width; esc: raiz.esc; glyph: "♪"; titulo: "Silenciar"; subtitulo: "Activar o quitar el mute"; onClicked: { puente.cmd("/usr/local/bin/salami-volumen mute"); refresco.start() } }
             Text { text: "CONEXIONES"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⌁"; titulo: "Bluetooth"; valor: raiz.btActivo ? "Encendido" : "Apagado"; activo: raiz.btActivo; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
+            SailRow { width: parent.width; esc: raiz.esc; glyph: "◈"; titulo: "WiFi"; subtitulo: "Elegir red y conectar"; onClicked: puente.cmd("/usr/local/bin/salami-red") }
             Text { text: "SISTEMA"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "◔"; titulo: "Eventos"; subtitulo: "Notificaciones y accesos"; onClicked: { puente.abrir("eventos"); puente.salir() } }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⊞"; titulo: "Lanzador"; subtitulo: "Aplicaciones"; onClicked: { puente.abrir("launcher"); puente.salir() } }
