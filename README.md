@@ -26,4 +26,4 @@ a photo gallery and camera capture helpers.
 ```
 
 Camera capture needs the daily kernel from `salami-camera-cphy`. Wallpaper: Moraine Lake by
-David Zhang, CC BY-SA 2.0. Code: MIT.
+David Zhang, CC BY-SA 2.0; code MIT. See `NOTICE` for the full license map.
