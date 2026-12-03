@@ -17,6 +17,13 @@ static QString g_modo;
 static QLocalServer *g_server = nullptr;
 static void pararCamara();
 
+// Socket del daemon en XDG_RUNTIME_DIR (no en /tmp): directorio privado del usuario.
+static QString socketPath() {
+    QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (dir.isEmpty()) dir = QStringLiteral("/run/user/0");
+    return dir + QStringLiteral("/salami-ui");
+}
+
 class Puente : public QObject {
     Q_OBJECT
 public:
@@ -88,7 +95,7 @@ int main(int argc, char **argv) {
     QString modo = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("ajustes");
 
     QLocalSocket probe;
-    probe.connectToServer(QStringLiteral("salami-ui"));
+    probe.connectToServer(socketPath());
     if (probe.waitForConnected(250)) {
         probe.write(modo.toUtf8());
         probe.flush();
@@ -96,9 +103,9 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    QLocalServer::removeServer(QStringLiteral("salami-ui"));
+    QLocalServer::removeServer(socketPath());
     QLocalServer server;
-    if (!server.listen(QStringLiteral("salami-ui"))) {
+    if (!server.listen(socketPath())) {
         qWarning() << "no puedo escuchar" << server.errorString();
         return 1;
     }
@@ -127,7 +134,7 @@ int main(int argc, char **argv) {
         pararCamara();
         borrar_pid();
         server.close();
-        QLocalServer::removeServer(QStringLiteral("salami-ui"));
+        QLocalServer::removeServer(socketPath());
     });
     return app.exec();
 }

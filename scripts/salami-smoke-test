@@ -7,7 +7,7 @@ check lisgd pidof lisgd
 check wvkbd pidof wvkbd-mobintl
 check estado test -s /run/salami-estado
 check estado-service pgrep -f salami-estado-service
-check daemon test -S /tmp/salami-ui
+check daemon test -S "${XDG_RUNTIME_DIR:-/run/user/0}/salami-ui"
 check qml test -f /usr/local/share/salami/ui/Panel.qml
 check galeria test -f /usr/local/share/salami/ui/Galeria.qml
 check snapshot test -x /usr/local/bin/salami-snapshot

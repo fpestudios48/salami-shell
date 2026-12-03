@@ -1,6 +1,6 @@
 #!/bin/sh
 # salami-ui: cliente ligero del daemon residente; arranca el binario solo si no hay daemon.
-SOCK=${SALAMI_UI_SOCK:-/tmp/salami-ui}
+SOCK=${SALAMI_UI_SOCK:-${XDG_RUNTIME_DIR:-/run/user/0}/salami-ui}
 MODE=${1:-ajustes}
 
 enviar() {
