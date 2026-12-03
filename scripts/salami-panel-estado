@@ -5,4 +5,6 @@ B=$(/usr/local/bin/salami-brillo estado 2>/dev/null); [ -n "$B" ] || B=0
 V=$(/usr/local/bin/salami-volumen estado 2>/dev/null); [ -n "$V" ] || V=0
 BT=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}'); [ -n "$BT" ] || BT=no
 N=$(/usr/local/bin/salami-notifs 2>/dev/null); [ -n "$N" ] || N=0
-printf "brillo=%s\nvolumen=%s\nbt=%s\nnotifs=%s\n" "$B" "$V" "$BT" "$N"
+W=$(iw dev wlan0 link 2>/dev/null | awk '/SSID:/{print $2; exit}')
+C=$(cat /sys/class/power_supply/qcom-battmgr-bat/capacity 2>/dev/null); [ -n "$C" ] || C="?"
+printf "brillo=%s\nvolumen=%s\nbt=%s\nnotifs=%s\nwifi=%s\nbat=%s\n" "$B" "$V" "$BT" "$N" "$W" "$C"

@@ -9,6 +9,8 @@ Item {
     property color suave: "#a9c3b7"
     property bool btActivo: false
     property int notifs: 0
+    property string wifi: ""
+    property string bat: "?"
 
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.73 }
@@ -24,6 +26,8 @@ Item {
             else if (p[0] === "volumen") volumen.value = Number(p[1]) / 100.0;
             else if (p[0] === "bt") btActivo = (p[1] === "yes");
             else if (p[0] === "notifs") notifs = Number(p[1]);
+            else if (p[0] === "wifi") wifi = p[1];
+            else if (p[0] === "bat") bat = p[1];
         }
     }
     Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
@@ -52,6 +56,12 @@ Item {
         Text {
             anchors { left: parent.left; top: parent.top; topMargin: 108 * raiz.esc; leftMargin: 24 * raiz.esc }
             text: "SALAMI"; color: raiz.acento; font.pixelSize: 13 * raiz.esc; font.letterSpacing: 4 * raiz.esc
+        }
+
+        Text {
+            anchors { right: parent.right; top: parent.top; topMargin: 110 * raiz.esc; rightMargin: 24 * raiz.esc }
+            text: (raiz.wifi !== "" ? "WiFi " + raiz.wifi : "Sin red") + "  ·  " + raiz.bat + "%"
+            color: raiz.suave; font.pixelSize: 11 * raiz.esc
         }
 
         Grid {
