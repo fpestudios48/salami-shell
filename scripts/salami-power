@@ -1,0 +1,29 @@
+#!/bin/sh
+# salami-power: boton de encendido.
+# Pantalla apagada -> encender. Bloqueado -> apagar pantalla. Con clave de bloqueo -> bloquear.
+# Sin clave -> solo apagar la pantalla (swaylock no puede desbloquear sin clave).
+if [ -r /usr/local/bin/salami-env.sh ]; then . /usr/local/bin/salami-env.sh; else export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"; fi
+
+dpms() {
+    swaymsg -t get_outputs 2>/dev/null | python3 -c 'import json,sys
+try:
+    sal=[o for o in json.load(sys.stdin) if o.get("name")=="DSI-1"]
+    print("on" if sal and sal[0].get("dpms") else "off")
+except Exception:
+    print("on")'
+}
+
+case "$(dpms)" in
+    off) swaymsg output DSI-1 dpms on >/dev/null 2>&1 ; exit 0 ;;
+esac
+
+if pidof swaylock >/dev/null 2>&1; then
+    swaymsg output DSI-1 dpms off >/dev/null 2>&1
+    exit 0
+fi
+
+HASH=$(awk -F: '$1=="root"{print $2}' /etc/shadow 2>/dev/null)
+if [ -n "$HASH" ] && [ ${#HASH} -ge 20 ]; then
+    exec /usr/local/bin/salami-bloqueo
+fi
+swaymsg output DSI-1 dpms off >/dev/null 2>&1
