@@ -11,6 +11,7 @@ a photo gallery and camera capture helpers.
 - Camera preview and snapshot capture depend on `salami-camera-cphy` and its daily kernel.
 - Known limits: camera colour/white balance is not calibrated; Squeekboard layouts are absent and
   wvkbd is used; native Wi-Fi works with `salami-red`/`salami-wifi`, calls/SMS are not provided.
+  The screen lock needs a root password, set from Settings (swaylock/PAM).
 
 ## Layout
 

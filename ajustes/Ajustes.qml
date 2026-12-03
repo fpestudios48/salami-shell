@@ -9,6 +9,7 @@ Item {
     property color suave: "#9fb9ad"
     property bool btActivo: false
     property string kernel: ""
+    property string clave: ""
 
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#06100c"; opacity: 0.68 }
@@ -17,6 +18,7 @@ Item {
         var s = puente.leer("/run/salami-estado");
         if (s) { var l = s.split("\n"); for (var i=0;i<l.length;i++){ var p=l[i].split("="); if(p.length<2) continue; if(p[0]==="brillo") brillo.value=Number(p[1])/100; else if(p[0]==="volumen") volumen.value=Number(p[1])/100; else if(p[0]==="bt") btActivo=(p[1]==="yes"); } }
         kernel = puente.ejecutar("uname -r");
+        clave = puente.ejecutar("/usr/local/bin/salami-clave estado");
     }
     Timer { interval: 4000; running: true; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
     Timer { id: refresco; interval: 700; repeat: false; onTriggered: raiz.actualizar() }
@@ -48,6 +50,9 @@ Item {
             Text { text: "CONEXIONES"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⌁"; titulo: "Bluetooth"; valor: raiz.btActivo ? "Encendido" : "Apagado"; activo: raiz.btActivo; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "◈"; titulo: "WiFi"; subtitulo: "Elegir red y conectar"; onClicked: puente.cmd("/usr/local/bin/salami-red") }
+            Text { text: "SEGURIDAD"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
+            SailRow { width: parent.width; esc: raiz.esc; glyph: "⚿"; titulo: "Bloqueo de pantalla"; valor: raiz.clave === "definida" ? "Activado" : "Sin clave"; subtitulo: raiz.clave === "definida" ? "" : "Poner una clave"; onClicked: { puente.cmd("/usr/local/bin/salami-terminal -e /usr/local/bin/salami-clave poner"); puente.salir() } }
+            SailRow { visible: raiz.clave === "definida"; width: parent.width; esc: raiz.esc; glyph: "⨯"; titulo: "Quitar clave"; subtitulo: "Desactiva la pantalla de bloqueo"; onClicked: { puente.cmd("/usr/local/bin/salami-terminal -e /usr/local/bin/salami-clave quitar"); puente.salir() } }
             Text { text: "SISTEMA"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "◔"; titulo: "Eventos"; subtitulo: "Notificaciones y accesos"; onClicked: { puente.abrir("eventos"); puente.salir() } }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⊞"; titulo: "Lanzador"; subtitulo: "Aplicaciones"; onClicked: { puente.abrir("launcher"); puente.salir() } }
