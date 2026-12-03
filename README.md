@@ -26,5 +26,5 @@ a photo gallery and camera capture helpers.
 ./instalar.sh D --si
 ```
 
-Camera capture needs the daily kernel from `salami-camera-cphy`. Wallpaper: Moraine Lake by
+Camera capture needs the daily kernel and the tools from `salami-camera-cphy`. Wallpaper: Moraine Lake by
 David Zhang, CC BY-SA 2.0; code MIT. See `NOTICE` for the full license map.

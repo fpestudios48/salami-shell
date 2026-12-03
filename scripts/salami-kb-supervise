@@ -1,11 +1,8 @@
 #!/bin/sh
 # salami-kb-supervise: mantiene vivo wvkbd con el tema del prototipo
 # (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
-if [ -r /usr/local/bin/salami-env.sh ]; then
-    . /usr/local/bin/salami-env.sh
-else
-    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
-fi
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
 
 # Reemplaza al supervisor original (que lanzaba "wvkbd-mobintl" a secas).
 # --auto: aparece y desaparece al enfocar campos de texto (input-method-v2).
