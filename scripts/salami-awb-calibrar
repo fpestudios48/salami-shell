@@ -36,6 +36,12 @@ KR=$(printf '%s' "$LIN" | sed -n 's/.*kr=\([0-9.]*\).*/\1/p')
 KB=$(printf '%s' "$LIN" | sed -n 's/.*kb=\([0-9.]*\).*/\1/p')
 BL=$(printf '%s' "$LIN" | sed -n 's/.*blanco=\([0-9.]*\).*/\1/p')
 if [ -z "$KR" ] || [ -z "$KB" ]; then echo "no pude leer las ganancias: $LIN"; exit 5; fi
+# Una escena negra/tapada da niveles de blanco irreales: no guardar un perfil malo.
+if [ -z "$BL" ] || [ "$BL" -lt 200 ] 2>/dev/null; then
+    echo "escena demasiado oscura (blanco=$BL): apunta a una pared blanca con luz y repite" >&2
+    [ -x /usr/local/bin/salami-avisar ] && /usr/local/bin/salami-avisar "Color" "Escena oscura: repite con pared blanca" >/dev/null 2>&1
+    exit 6
+fi
 case "$KR" in 1.000|1.00|1.0) echo "aviso: la escena no parece blanca (kr=$KR); repite con una pared blanca que llene el encuadre" >&2 ;; esac
 printf 'kr=%s\nkg=1.0\nkb=%s\n' "$KR" "$KB" > "$CONF"
 echo "awb.conf: $(cat "$CONF" | tr '\n' ' ')"
