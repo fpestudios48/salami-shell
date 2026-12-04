@@ -1,10 +1,15 @@
-# Creditos de imagenes — variante D «Cristal»
+# Créditos de imágenes — variante D «Cristal»
 
-## Fondo de pantalla
+## Fondos de pantalla (actuales)
 
-- Archivo: `assets/fondo-foto.jpg` (recorte y ligeros degradados de legibilidad).
-- Obra original: «Moraine Lake Sunrise» — David Zhang, 9-sep-2021.
-- Licencia: CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0).
-- Origen: https://commons.wikimedia.org/wiki/File:Moraine_Lake_Sunrise2.jpg
-- Original en Flickr: https://www.flickr.com/photos/unidisk/51441908843/
-- El recorte/derivado se distribuye bajo la misma licencia CC BY-SA 2.0.
+- Archivos: `assets/fondo-salami.png`, `assets/fondo-bloqueo.png`,
+  `variantes/D-cristal/assets/fondo-foto.jpg`, `variantes/D-cristal/assets/fondo-ui.jpg`.
+- Generados por `assets/generar-fondo-minimal.py` (degradado, halos, arco, grano y viñeta;
+  todo procedural). Sin material de terceros. Licencia: MIT, la misma del repositorio.
+
+## Histórico (hasta v0.2.0)
+
+- Hasta la versión v0.2.0, esos mismos archivos contenían un recorte de «Moraine Lake Sunrise» de
+  David Zhang (9-sep-2021), CC BY-SA 2.0
+  (https://commons.wikimedia.org/wiki/File:Moraine_Lake_Sunrise2.jpg). Esa atribución solo aplica a
+  las revisiones antiguas, que siguen en el historial de git; se conserva aquí y en NOTICE.

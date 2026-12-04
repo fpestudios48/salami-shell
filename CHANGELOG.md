@@ -4,7 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-04
+
+### Changed
+
+- Original minimalist wallpaper, generated procedurally (`assets/generar-fondo-minimal.py`); no
+  third-party images. The old CC BY-SA lake crop is only in revisions up to v0.2.0.
+
+### Fixed
+
+- Gestures after the wallpaper refresh keep working; no code change needed.
+
+## [2.0.0] - 2026-12-04
 
 ### Fixed
 
