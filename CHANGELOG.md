@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-04
+
+### Changed
+
+- Wallpaper: rendered at native resolution with float math, 4x-supersampled arc, +-0.5 LSB
+  dithering and lossless PNG for the QML background; no grain or colour banding blocks. The QML
+  pages now use `fondo-ui.png` (1080x2412) instead of the half-resolution JPEG.
+
 ## [2.3.0] - 2026-12-04
 
 ### Added

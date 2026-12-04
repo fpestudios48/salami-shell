@@ -17,7 +17,7 @@ Item {
     onVisibleChanged: if (visible) { puente.cmd("/usr/local/bin/salami-fotos-list"); carga.start() }
     Timer { id: carga; interval: 500; repeat: false; onTriggered: raiz.cargar() }
 
-    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.png"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.72 }
 
     Row {

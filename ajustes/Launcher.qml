@@ -44,7 +44,7 @@ Item {
     // Pagina residente: al mostrarse se refresca la lista, no al cargarse.
     onVisibleChanged: if (visible) { puente.cmd("/usr/local/bin/salami-apps"); carga.start() }
 
-    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.png"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.70 }
     MouseArea { anchors.fill: parent; onClicked: puente.salir() }
 

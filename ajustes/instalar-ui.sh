@@ -7,7 +7,7 @@ SSH=(ssh -i "${SALAMI_SSH_KEY:-$HOME/.ssh/id_ed25519}" -p "${SALAMI_SSH_PORT:-22
 remoto() { "${SSH[@]}" "$@"; }
 echo "== subir fuentes"
 remoto "mkdir -p /usr/local/share/salami/ui"
-cat "$AQUI/../variantes/D-cristal/assets/fondo-ui.jpg" | remoto "cat > /usr/local/share/salami/fondo-ui.jpg"
+cat "$AQUI/../variantes/D-cristal/assets/fondo-ui.png" | remoto "cat > /usr/local/share/salami/fondo-ui.png"
 for f in "$AQUI"/*.qml; do cat "$f" | remoto "cat > /usr/local/share/salami/ui/$(basename "$f")"; done
 cat "$AQUI/main.cpp" | remoto "cat > /usr/local/share/salami/ui/main.cpp"
 cat "$AQUI/cliente.c" | remoto "cat > /usr/local/share/salami/ui/cliente.c"

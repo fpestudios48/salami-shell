@@ -14,7 +14,7 @@ Item {
 
     function t(es, en) { return idioma === "en" ? en : es; }
 
-    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.png"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#06100c"; opacity: 0.68 }
 
     function actualizar() {

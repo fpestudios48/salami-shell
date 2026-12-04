@@ -1,101 +1,84 @@
 #!/usr/bin/env python3
-"""Genera un fondo minimalista original para SALAMI (sin fotos ni material de terceros).
+"""Genera fondos minimalistas originales para SALAMI (sin material de terceros).
 
-Salida:
-  fondo-minimal-full.png   1080x2412, fondo del compositor y de las paginas a sangre
-  fondo-minimal-ui.jpg      540x1206, fondo de las paginas QML (se oscurece en QML)
-  fondo-minimal-bloqueo.png 1080x2412, fondo de swaylock (desenfocado y oscurecido)
+Se calcula todo en coma flotante a resolucion nativa y se cuantiza con dithering
+de +-0,5 LSB para que el degradado no muestre bandas ni bloques de tono. El arco
+se dibuja a 4x y se baja con filtro; no hay grano visible.
 
-Diseno: degradado vertical frio, dos halos radiales muy tenues (menta y ambar) y una
-linea de arco fina; grano fino y vinneta. Todo procedural, numpy/PIL.
+Salida (todas a resolucion nativa 1080x2412 salvo la variante UI, tambien nativa):
+  assets/fondo-salami.png                        fondo del compositor (PNG)
+  assets/fondo-bloqueo.png                       bloqueo (desenfocado, PNG)
+  variantes/D-cristal/assets/fondo-foto.jpg      fondo a sangre (JPEG 4:4:4)
+  variantes/D-cristal/assets/fondo-ui.png        fondo QML, mas claro (PNG)
 """
-import math
-import random
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 W, H = 1080, 2412
-MINT = (127, 230, 192)
-AMBER = (232, 182, 76)
+SS = 4  # supermuestreo del arco
 
 
-def _radial(W, H, cx, cy, rx, ry, color, strength):
-    """Halo radial suave como capa RGB y mascara."""
-    capa = Image.new("L", (W, H), 0)
-    px = capa.load()
-    for y in range(0, H, 2):
-        dy = (y - cy) / ry
-        for x in range(0, W, 2):
-            dx = (x - cx) / rx
-            d = math.sqrt(dx * dx + dy * dy)
-            v = 0.0 if d >= 1.0 else (1.0 - d) ** 2
-            px[x, y] = int(255 * v * strength)
-            if x + 1 < W:
-                px[x + 1, y] = px[x, y]
-        if y + 1 < H:
-            for x in range(W):
-                px[x, y + 1] = px[x, y]
-    capa = capa.filter(ImageFilter.GaussianBlur(90))
-    return Image.new("RGB", (W, H), color), capa
+def _malla():
+    y = np.arange(H, dtype=np.float32)[:, None]
+    x = np.arange(W, dtype=np.float32)[None, :]
+    return y, x
+
+
+def _halo(base, x, y, cx, cy, rx, ry, color, fuerza):
+    dx = (x - cx) / rx
+    dy = (y - cy) / ry
+    d = np.sqrt(dx * dx + dy * dy)
+    a = np.clip(1.0 - d, 0.0, 1.0)
+    a = a * a * fuerza
+    for i in range(3):
+        base[..., i] = base[..., i] * (1.0 - a) + color[i] * a
 
 
 def fondo_full():
-    # 1) degradado vertical frio
-    img = Image.new("RGB", (W, H), (0, 0, 0))
-    px = img.load()
-    top = (17, 20, 26)
-    bot = (33, 39, 47)
-    for y in range(H):
-        t = y / (H - 1)
-        r = int(top[0] + (bot[0] - top[0]) * t)
-        g = int(top[1] + (bot[1] - top[1]) * t)
-        b = int(top[2] + (bot[2] - top[2]) * t)
-        for x in range(W):
-            px[x, y] = (r, g, b)
-    # 2) halos muy tenues: menta arriba-derecha, ambar abajo-izquierda
-    for (cx, cy, rx, ry, color, k) in (
-        (W * 0.92, H * 0.10, W * 0.95, H * 0.42, MINT, 0.38),
-        (W * 0.06, H * 0.92, W * 0.90, H * 0.40, AMBER, 0.24),
-    ):
-        capa, mascara = _radial(W, H, cx, cy, rx, ry, color, k)
-        img = Image.composite(Image.blend(img, capa, 0.55), img, mascara)
-    # 3) arco fino (marca grafica, sin texto)
-    capa = Image.new("L", (W, H), 0)
+    y, x = _malla()
+    t = np.broadcast_to(y / (H - 1), (H, W)).astype(np.float32)
+    ini = np.array([17.0, 20.0, 26.0], np.float32)
+    fin = np.array([33.0, 39.0, 47.0], np.float32)
+    img = ini[None, None, :] + (fin - ini)[None, None, :] * t[..., None]
+    # halos muy suaves (menta arriba-derecha, ambar abajo-izquierda)
+    _halo(img, x, y, W * 0.92, H * 0.10, W * 0.95, H * 0.42,
+          (127.0, 230.0, 192.0), 0.34)
+    _halo(img, x, y, W * 0.06, H * 0.92, W * 0.90, H * 0.40,
+          (232.0, 182.0, 76.0), 0.20)
+    # arco fino, dibujado a 4x para no salir a bloques
+    capa = Image.new("L", (W * SS, H * SS), 0)
     d = ImageDraw.Draw(capa)
-    cx, cy, radio = int(-0.18 * W), int(1.12 * H), int(1.45 * W)
+    cx, cy, radio = int(-0.18 * W * SS), int(1.12 * H * SS), int(1.45 * W * SS)
     d.arc([cx - radio, cy - radio, cx + radio, cy + radio], start=278, end=352,
-          fill=96, width=2)
-    capa = capa.filter(ImageFilter.GaussianBlur(0.8))
-    img = Image.composite(Image.new("RGB", (W, H), MINT), img, capa.point(lambda v: v // 3))
-    # 4) grano fino
-    rnd = random.Random(20261204)
-    ruido = Image.new("L", (W // 2, H // 2))
-    ruido.putdata([128 + rnd.randrange(-7, 8) for _ in range((W // 2) * (H // 2))])
-    ruido = ruido.resize((W, H), Image.BILINEAR).filter(ImageFilter.GaussianBlur(0.6))
-    img = Image.blend(img, Image.merge("RGB", (ruido, ruido, ruido)), 0.045)
-    # 5) vinneta
-    vin = Image.new("L", (W, H), 0)
-    d = ImageDraw.Draw(vin)
-    d.ellipse([-W * 0.30, -H * 0.12, W * 1.30, H * 1.12], fill=255)
-    vin = vin.filter(ImageFilter.GaussianBlur(160))
-    img = Image.composite(img, Image.new("RGB", (W, H), (7, 8, 11)), vin)
-    return img
+          fill=255, width=2 * SS)
+    capa = capa.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.6))
+    mascara = np.asarray(capa, np.float32) / 255.0 * 0.34
+    verde = np.array([127.0, 230.0, 192.0], np.float32)
+    img = img * (1.0 - mascara[..., None]) + verde[None, None, :] * mascara[..., None]
+    # vineta suave
+    dxv = (x - W / 2) / (W * 0.78)
+    dyv = (y - H / 2) / (H * 0.62)
+    dv = np.sqrt(dxv * dxv + dyv * dyv)
+    vin = np.clip(dv - 0.55, 0.0, 1.0) ** 2
+    img = img * (1.0 - 0.30 * vin[..., None]) + np.array([7.0, 8.0, 11.0])[None, None, :] * (0.30 * vin[..., None])
+    # dithering de +-0,5 LSB: rompe las bandas sin grano perceptible
+    rng = np.random.default_rng(20261204)
+    img = img + rng.uniform(-0.5, 0.5, img.shape).astype(np.float32)
+    img = np.clip(img, 0.0, 255.0)
+    return Image.fromarray(np.round(img).astype(np.uint8), "RGB")
 
 
 def main():
     full = fondo_full()
     full.save("assets/fondo-salami.png", optimize=True)
-    # variante UI: mitad de resolucion y algo mas clara, porque las paginas QML
-    # ponen encima un velo oscuro (~70 %). Asi el degradado sigue viendose.
-    ui = full.resize((540, 1206), Image.LANCZOS)
-    ui = ui.point(lambda v: min(255, int(v * 1.45 + 8)))
-    ui.save("variantes/D-cristal/assets/fondo-ui.jpg", quality=84, optimize=True)
-    # fondo del compositor y de las paginas a sangre (mismo diseno, a resolucion nativa)
-    full.save("variantes/D-cristal/assets/fondo-foto.jpg", quality=88, optimize=True)
-    # bloqueo: desenfocado y oscurecido
-    blo = full.filter(ImageFilter.GaussianBlur(9))
-    blo = Image.eval(blo, lambda v: int(v * 0.55))
-    blo.save("assets/fondo-bloqueo.png", optimize=True)
-    print("fondo minimalista generado")
+    full.save("variantes/D-cristal/assets/fondo-foto.jpg", quality=95, subsampling=0, optimize=True)
+    # variante QML: algo mas clara (las paginas ponen un velo oscuro del ~70 %)
+    ui = Image.fromarray(np.clip(np.asarray(full, np.float32) * 1.42 + 6.0, 0, 255).astype(np.uint8), "RGB")
+    ui.save("variantes/D-cristal/assets/fondo-ui.png", optimize=True)
+    bloqueo = full.filter(ImageFilter.GaussianBlur(10))
+    bloqueo = Image.fromarray(np.clip(np.asarray(bloqueo, np.float32) * 0.55, 0, 255).astype(np.uint8), "RGB")
+    bloqueo.save("assets/fondo-bloqueo.png", optimize=True)
+    print("fondos generados a resolucion nativa con dithering")
 
 
 if __name__ == "__main__":

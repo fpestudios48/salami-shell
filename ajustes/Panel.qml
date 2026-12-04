@@ -18,7 +18,7 @@ Item {
     // La pagina es residente: al mostrarse entra deslizando desde arriba.
     onVisibleChanged: if (visible) { contenido.y = -contenido.height; Qt.callLater(function() { contenido.y = 0 }) }
 
-    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.png"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.73 }
 
     function actualizar() {

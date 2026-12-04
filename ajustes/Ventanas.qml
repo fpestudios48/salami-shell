@@ -21,7 +21,7 @@ Item {
     Timer { id: carga; interval: 500; repeat: false; onTriggered: raiz.cargar() }
     Timer { id: recarga; interval: 350; repeat: false; onTriggered: { puente.cmd("/usr/local/bin/salami-ventanas-list"); carga.start() } }
 
-    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+    Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.png"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.78 }
 
     Row {
