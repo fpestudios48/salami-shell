@@ -44,6 +44,11 @@ else
 fi
 rm -f /tmp/live-foto.raw
 if [ ! -s /tmp/foto.raw ]; then echo "frame vacio" >>"$LOG"; echo "frame vacio"; exit 3; fi
+if [ "${SALAMI_KEEP_RAW:-0}" = 1 ]; then
+    mkdir -p /home/cam/raw
+    cp -f /tmp/foto.raw "/home/cam/raw/foto-$(date +%Y%m%d-%H%M%S).raw" 2>/dev/null || true
+fi
+
 if ! /usr/local/bin/raw10bmp /tmp/foto.raw "$OUT.orig" 4096 3072 2 >>"$LOG" 2>&1; then
     echo "fallo conversion" >>"$LOG"; echo "fallo conversion"; exit 4
 fi
