@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- Resident Qt shell: a single window keeps the QML pages loaded (new `Shell.qml`) instead of
+  reloading them on every switch.
+- `salami-medir`: repeatable UI fluidity meter with page-load timing.
+- Small C client (`ajustes/cliente.c`) that sends UI commands over the shell socket.
+- `salami-recuperar`: a way out of a stuck UI; safe rotation that falls back to normal.
+- Native Wi-Fi control (ath12k): `salami-wifi` scan/connect/disconnect/autostart, wired into
+  the shell.
+- Wi-Fi and battery status in the control panel.
+- Resident shell supervisor, session-start launcher and a persistent state service.
+- Screen lock (swaylock) with a root-password step in Settings; SSH password logins disabled.
+- Power-button handling: blank, wake and lock when a key is set.
+- Battery soak tool and suspend-risk documentation.
+- License map for the CC BY-SA wallpapers (`NOTICE`).
+- `docs/WIFI.md`: native Wi-Fi path validated on hardware.
+
+### Changed
+
+- Shell socket moved to `XDG_RUNTIME_DIR`.
+- Environment preamble compacted; the installer and OSD are safer and idempotent.
+- Smoke test refreshed for the current system.
+
+### Fixed
+
+- `salami-rotar` used an invalid Sway `transform 0`; rotation now applies `normal` safely and
+  warns when landscape is not supported.
+
+## [0.1.0] - 2026-12-03
+
+### Added
+
+- Initial public release: Qt/QML shell, Sway/waybar/swaync/foot/wofi/lisgd variants, launcher,
+  window switcher, gallery, camera helpers, screenshots and the SSH installer.
+
+[0.2.0]: https://github.com/fpestudios48/salami-shell/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/fpestudios48/salami-shell/releases/tag/v0.1.0
