@@ -1,0 +1,16 @@
+#!/bin/sh
+# salami-idioma: idioma de la interfaz SALAMI (es|en).
+# Uso: salami-idioma [estado|es|en|toggle]
+# Escribe /root/.config/salami/idioma; la shell lo lee al cargar cada pagina.
+# Tras cambiarlo hay que reiniciar la interfaz (salami-recuperar shell).
+CONF=/root/.config/salami/idioma
+ACT=$(cat "$CONF" 2>/dev/null || echo es)
+case "$ACT" in en|es) ;; *) ACT=es ;; esac
+case "${1:-estado}" in
+    estado) echo "$ACT" ;;
+    es|en) mkdir -p "$(dirname "$CONF")"; echo "$1" > "$CONF"; echo "$1" ;;
+    toggle)
+        if [ "$ACT" = en ]; then NUEVO=es; else NUEVO=en; fi
+        mkdir -p "$(dirname "$CONF")"; echo "$NUEVO" > "$CONF"; echo "$NUEVO" ;;
+    *) echo "uso: salami-idioma [estado|es|en|toggle]" >&2; exit 2 ;;
+esac

@@ -1,8 +1,8 @@
 # SALAMI shell for Sway
 
-A Sailfish-inspired mobile shell for the OnePlus 11 (salami, SM8550) on mainline Linux:
-a resident Qt/QML shell over Sway with launcher, window switcher, gallery, camera helpers,
-control sheet, events, settings and a screen lock.
+A mobile shell for mainline Linux on the OnePlus 11 (salami, SM8550): a resident
+Qt/QML shell over Sway with a Sailfish-inspired layout (independent project, no
+Sailfish OS code or assets; line-icon launcher, ES/EN, OSD, lock).
 
 ## Status
 
@@ -10,7 +10,7 @@ control sheet, events, settings and a screen lock.
 - Native Wi-Fi control (ath12k) with scan/connect/autostart; Wi-Fi and battery in the panel.
 - Power button blank/wake/lock; screen lock via swaylock; SSH password logins disabled.
 - UI commands over a small C client; `salami-medir` measures fluidity and page-load time.
-- `salami-recuperar` recovers the UI from a stuck state; rotation falls back to normal safely.
+- `salami-recuperar` recovers the UI from a stuck state; safe rotation; ES/EN UI; line icons.
 - Camera preview, snapshot and MJPEG video helpers; capture needs salami-camera-cphy.
 - Verified on mainline 7.3-rc5, Sway 1.12-rc3 and Alpine 3.24 (boot_b only).
 - Known limits: camera colour uncalibrated; wvkbd instead of Squeekboard; portrait only;
@@ -27,4 +27,4 @@ control sheet, events, settings and a screen lock.
 
     ./instalar.sh D --si
 
-Needs SSH to the phone (key on port 2222; SALAMI_SSH_KEY/SALAMI_SSH_PORT/SALAMI_SSH_HOST override). Code MIT, wallpaper CC BY-SA 2.0; see NOTICE.
+Needs SSH to the phone (key on port 2222; SALAMI_SSH_KEY/SALAMI_SSH_PORT/SALAMI_SSH_HOST override). Code MIT; generated wallpapers MIT; see NOTICE.

@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-04
+
+### Added
+
+- Launcher with linear stroke icons drawn in QML (no icon assets, no third-party art) instead of
+  large squares with initials.
+- Spanish/English interface: `Ajustes` → `Idioma / Language`, stored in
+  `/root/.config/salami/idioma`; the UI restarts to apply it.
+- Power-key daemon (`salami-encendido`) independent from Sway bindings, with debounce in
+  `salami-power`, so the button wakes the panel even if the compositor binding fails.
+- Styled wob OSD (small dark bar with the mint accent) and longer idle timeouts (dim 3 min,
+  panel off 5 min, lock 10 min).
+
+### Fixed
+
+- Duplicate/stale wob readers produced delayed, full-width white OSD bars; the session now starts a
+  single reader with `wob -c /root/.config/wob/wob.ini`.
+- Writing to the OSD FIFO with no reader could block the brightness/volume keys.
+
 ## [2.2.0] - 2026-12-04
 
 ### Fixed

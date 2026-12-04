@@ -11,6 +11,9 @@ Item {
     property int notifs: 0
     property string wifi: ""
     property string bat: "?"
+    property string idioma: puente.idioma()
+
+    function t(es, en) { return idioma === "en" ? en : es; }
 
     // La pagina es residente: al mostrarse entra deslizando desde arriba.
     onVisibleChanged: if (visible) { contenido.y = -contenido.height; Qt.callLater(function() { contenido.y = 0 }) }
@@ -62,7 +65,7 @@ Item {
 
         Text {
             anchors { right: parent.right; top: parent.top; topMargin: 110 * raiz.esc; rightMargin: 24 * raiz.esc }
-            text: (raiz.wifi !== "" ? "WiFi " + raiz.wifi : "Sin red") + "  ·  " + raiz.bat + "%"
+            text: (raiz.wifi !== "" ? "WiFi " + raiz.wifi : raiz.t("Sin red", "No network")) + "  ·  " + raiz.bat + "%"
             color: raiz.suave; font.pixelSize: 11 * raiz.esc
         }
 
@@ -70,22 +73,22 @@ Item {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 138 * raiz.esc; leftMargin: 18 * raiz.esc; rightMargin: 18 * raiz.esc }
             columns: 4; rowSpacing: 10 * raiz.esc
             CircleTile { esc: raiz.esc; glyph: "⌁"; label: "Bluetooth"; active: raiz.btActivo; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
-            CircleTile { esc: raiz.esc; glyph: "⟳"; label: "Rotar"; onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
-            CircleTile { esc: raiz.esc; glyph: "▣"; label: "Captura"; onClicked: puente.cmd("/usr/local/bin/salami-shot") }
-            CircleTile { esc: raiz.esc; glyph: "⚙"; label: "Ajustes"; onClicked: puente.mostrar("ajustes") }
-            CircleTile { esc: raiz.esc; glyph: "◉"; label: "Camara"; onClicked: puente.mostrar("camara") }
+            CircleTile { esc: raiz.esc; glyph: "⟳"; label: raiz.t("Rotar", "Rotate"); onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
+            CircleTile { esc: raiz.esc; glyph: "▣"; label: raiz.t("Captura", "Shot"); onClicked: puente.cmd("/usr/local/bin/salami-shot") }
+            CircleTile { esc: raiz.esc; glyph: "⚙"; label: raiz.t("Ajustes", "Settings"); onClicked: puente.mostrar("ajustes") }
+            CircleTile { esc: raiz.esc; glyph: "◉"; label: raiz.t("Camara", "Camera"); onClicked: puente.mostrar("camara") }
             CircleTile { esc: raiz.esc; glyph: ">_"; label: "Terminal"; onClicked: { puente.salir(); puente.cmd("/usr/local/bin/salami-terminal") } }
             CircleTile { esc: raiz.esc; glyph: "⊞"; label: "Apps"; onClicked: puente.mostrar("launcher") }
-            CircleTile { esc: raiz.esc; glyph: "◔"; label: "Eventos"; onClicked: puente.mostrar("eventos") }
+            CircleTile { esc: raiz.esc; glyph: "◔"; label: raiz.t("Eventos", "Events"); onClicked: puente.mostrar("eventos") }
         }
 
         Column {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 360 * raiz.esc; leftMargin: 26 * raiz.esc; rightMargin: 26 * raiz.esc }
             spacing: 2 * raiz.esc
-            Text { text: "Brillo"; color: raiz.suave; font.pixelSize: 11 * raiz.esc }
+            Text { text: raiz.t("Brillo", "Brightness"); color: raiz.suave; font.pixelSize: 11 * raiz.esc }
             GlassSlider { id: brillo; width: parent.width; esc: raiz.esc; acento: raiz.acento;
                 onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-brillo " + Math.round(v * 100)) } }
-            Text { text: "Volumen"; color: raiz.suave; font.pixelSize: 11 * raiz.esc; topPadding: 8 * raiz.esc }
+            Text { text: raiz.t("Volumen", "Volume"); color: raiz.suave; font.pixelSize: 11 * raiz.esc; topPadding: 8 * raiz.esc }
             GlassSlider { id: volumen; width: parent.width; esc: raiz.esc; acento: raiz.acento;
                 onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-volumen " + Math.round(v * 100)) } }
         }
@@ -95,9 +98,9 @@ Item {
         Row {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 526 * raiz.esc; leftMargin: 24 * raiz.esc; rightMargin: 24 * raiz.esc }
             spacing: 18 * raiz.esc
-            Text { text: "Eventos"; color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: puente.mostrar("eventos") } }
+            Text { text: raiz.t("Eventos", "Events"); color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: puente.mostrar("eventos") } }
             Item { width: parent.width - 210 * raiz.esc; height: 1 }
-            Text { text: raiz.notifs > 0 ? (raiz.notifs + " notificaciones") : "Sin notificaciones"; color: raiz.suave; font.pixelSize: 11 * raiz.esc }
+            Text { text: raiz.notifs > 0 ? (raiz.notifs + raiz.t(" notificaciones", " notifications")) : raiz.t("Sin notificaciones", "No notifications"); color: raiz.suave; font.pixelSize: 11 * raiz.esc }
         }
     }
     CloseBar { esc: raiz.esc }

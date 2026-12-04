@@ -5,6 +5,11 @@
 # shellcheck source=/dev/null
 [ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
 
+# Antirrebote: el daemon de la tecla y el binding de sway pueden disparar a la vez.
+PWR_LOCK=/run/salami-power.lock
+if ! mkdir "$PWR_LOCK" 2>/dev/null; then exit 0; fi
+( sleep 1; rmdir "$PWR_LOCK" 2>/dev/null ) &
+
 dpms() {
     swaymsg -t get_outputs 2>/dev/null | python3 -c 'import json,sys
 try:

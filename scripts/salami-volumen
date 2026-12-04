@@ -23,5 +23,8 @@ case "$INFO" in
     *MUTED*) VOL=0 ;;
 esac
 # Solo escribir en el FIFO si wob esta vivo: abrir un FIFO sin lector bloquea.
-[ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1 && printf '%s\n' "${VOL:-0}" > "$RUN_DIR/wob" 2>/dev/null
+[ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1 && # FIFO con guardas: sin lector, el open() bloquearia la tecla de volumen.
+if [ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1; then
+    timeout 1 sh -c "printf '%s\\n' \"${VOL:-0}\" > '$RUN_DIR/wob'" 2>/dev/null
+fi
 exit 0

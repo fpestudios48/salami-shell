@@ -62,6 +62,15 @@ public:
     // Cambio de pagina dentro del mismo proceso (sin lanzar cliente).
     Q_INVOKABLE void mostrar(const QString &modo) { if (g_view) cargarModo(*g_view, modo); }
     Q_INVOKABLE bool existe(const QString &ruta) { return QFile::exists(ruta); }
+    // Idioma de la interfaz (es|en), fichero /root/.config/salami/idioma.
+    Q_INVOKABLE QString idioma() {
+        QFile f(QStringLiteral("/root/.config/salami/idioma"));
+        if (f.open(QIODevice::ReadOnly)) {
+            const QString v = QString::fromUtf8(f.readAll()).trimmed();
+            if (v == QLatin1String("en")) return QStringLiteral("en");
+        }
+        return QStringLiteral("es");
+    }
     Q_INVOKABLE void salir() { if (g_modo == QLatin1String("camara")) pararCamara(); if (g_view) g_view->hide(); }
 };
 

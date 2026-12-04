@@ -1,0 +1,68 @@
+/* encendido.c — lee la tecla de encendido del PMIC y ejecuta salami-power.
+ *
+ * sway ya puede mapear XF86PowerDown, pero si el binding falla (foco, maps,
+ * rotacion) el boton no despierta. Este daemon lo hace independiente del
+ * compositor: DPMS on + brillo restaurado. salami-power tiene antirrebote, asi
+ * que si ambos caminos disparan solo actua uno.
+ *
+ * Uso: encendido [device]   (por defecto busca pmic_pwrkey)
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int encontrar_pwrkey(char *ruta, size_t n) {
+    for (int i = 0; i < 64; i++) {
+        char sys[128], name[128];
+        snprintf(sys, sizeof sys, "/sys/class/input/event%d/device/name", i);
+        FILE *f = fopen(sys, "r");
+        if (!f) continue;
+        if (!fgets(name, sizeof name, f)) { fclose(f); continue; }
+        fclose(f);
+        if (strstr(name, "pwrkey") || strstr(name, "Power")) {
+            snprintf(ruta, n, "/dev/input/event%d", i);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+int main(int argc, char **argv) {
+    char ruta[64] = "";
+    const char *dev = argc > 1 ? argv[1] : NULL;
+    if (!dev) {
+        if (encontrar_pwrkey(ruta, sizeof ruta) < 0) {
+            fprintf(stderr, "encendido: no encuentro pmic_pwrkey\n");
+            return 1;
+        }
+        dev = ruta;
+    }
+    int fd = open(dev, O_RDONLY);
+    if (fd < 0) { perror(dev); return 1; }
+    struct input_event ev;
+    for (;;) {
+        ssize_t r = read(fd, &ev, sizeof ev);
+        if (r != (ssize_t)sizeof ev) {
+            if (r < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+            usleep(500000);
+            close(fd);
+            fd = open(dev, O_RDONLY);
+            if (fd < 0) return 1;
+            continue;
+        }
+        if (ev.type == EV_KEY && ev.code == KEY_POWER && ev.value == 1) {
+            /* No bloquear el bucle: el script es corto y detached */
+            if (fork() == 0) {
+                execl("/usr/local/bin/salami-power", "salami-power", (char *)NULL);
+                _exit(127);
+            }
+        }
+    }
+    return 0;
+}

@@ -8,6 +8,9 @@ Item {
     property color texto: "#f2fbf6"
     property color suave: "#a9c3b7"
     property int notifs: 0
+    property string idioma: puente.idioma()
+
+    function t(es, en) { return idioma === "en" ? en : es; }
 
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#06100c"; opacity: 0.62 }
@@ -27,15 +30,15 @@ Item {
 
     Text {
         anchors { left: parent.left; top: parent.top; topMargin: 110 * raiz.esc; leftMargin: 24 * raiz.esc }
-        text: "EVENTOS"; color: raiz.acento; font.pixelSize: 13 * raiz.esc; font.letterSpacing: 4 * raiz.esc
+        text: raiz.t("EVENTOS", "EVENTS"); color: raiz.acento; font.pixelSize: 13 * raiz.esc; font.letterSpacing: 4 * raiz.esc
     }
     Text {
         anchors { left: parent.left; top: parent.top; topMargin: 140 * raiz.esc; leftMargin: 24 * raiz.esc }
-        text: raiz.notifs > 0 ? (raiz.notifs + " notificaciones pendientes") : "Sin notificaciones"; color: raiz.texto; font.pixelSize: 24 * raiz.esc; font.weight: Font.Light
+        text: raiz.notifs > 0 ? (raiz.notifs + raiz.t(" notificaciones pendientes", " pending notifications")) : raiz.t("Sin notificaciones", "No notifications"); color: raiz.texto; font.pixelSize: 24 * raiz.esc; font.weight: Font.Light
     }
     Text {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 190 * raiz.esc; leftMargin: 24 * raiz.esc; rightMargin: 24 * raiz.esc }
-        text: "Las notificaciones y acciones rapidas se abren en el panel de notificaciones del sistema."; color: raiz.suave; font.pixelSize: 11 * raiz.esc; wrapMode: Text.WordWrap
+        text: raiz.t("Las notificaciones y acciones rapidas se abren en el panel de notificaciones del sistema.", "Notifications and quick actions open in the system notification panel."); color: raiz.suave; font.pixelSize: 11 * raiz.esc; wrapMode: Text.WordWrap
     }
 
     Row {
@@ -44,11 +47,11 @@ Item {
         CircleTile { esc: raiz.esc; glyph: "◔"; label: "Panel"; onClicked: puente.mostrar("panel") }
         CircleTile { esc: raiz.esc; glyph: "⚙"; label: "Ajustes"; onClicked: puente.mostrar("ajustes") }
         CircleTile { esc: raiz.esc; glyph: "▣"; label: "Captura"; onClicked: puente.cmd("/usr/local/bin/salami-shot") }
-        CircleTile { esc: raiz.esc; glyph: "⌂"; label: "Inicio"; onClicked: puente.mostrar("launcher") }
+        CircleTile { esc: raiz.esc; glyph: "⌂"; label: raiz.t("Inicio", "Home"); onClicked: puente.mostrar("launcher") }
     }
 
     Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 380 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc } height: 60 * raiz.esc; color: "#22000000"; border.color: "#33e8fff4"; border.width: 1
-        Text { anchors.centerIn: parent; text: "Abrir notificaciones del sistema"; color: raiz.texto; font.pixelSize: 13 * raiz.esc }
+        Text { anchors.centerIn: parent; text: raiz.t("Abrir notificaciones del sistema", "Open system notifications"); color: raiz.texto; font.pixelSize: 13 * raiz.esc }
         MouseArea { anchors.fill: parent; onClicked: { puente.salir(); puente.cmd("swaync-client --open-panel --skip-wait") } } }
 
     Timer { interval: 2000; running: raiz.visible; repeat: true; triggeredOnStart: true; onTriggered: {

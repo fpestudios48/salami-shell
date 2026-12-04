@@ -52,6 +52,9 @@ NMIN=$(( MAX * 5 / 100 ))
 [ "$NV" -lt "$NMIN" ] && NV=$NMIN
 [ "$NV" -gt "$MAX" ] && NV=$MAX
 brightnessctl -d "$D" set "$NV" >/dev/null 2>&1
-# Solo escribir en el FIFO si wob esta vivo: abrir un FIFO sin lector bloquea.
-[ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1 && printf '%s\n' "$(( NV * 100 / MAX ))" > "$RUN_DIR/wob" 2>/dev/null
+# Solo escribir en el FIFO si wob esta vivo y con timeout: abrir un FIFO sin
+# lector (o con el lector muerto) bloquea el script para siempre.
+if [ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1; then
+    timeout 1 sh -c "printf '%s\\n' \"$(( NV * 100 / MAX ))\" > '$RUN_DIR/wob'" 2>/dev/null
+fi
 exit 0

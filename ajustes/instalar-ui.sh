@@ -11,13 +11,17 @@ cat "$AQUI/../variantes/D-cristal/assets/fondo-ui.jpg" | remoto "cat > /usr/loca
 for f in "$AQUI"/*.qml; do cat "$f" | remoto "cat > /usr/local/share/salami/ui/$(basename "$f")"; done
 cat "$AQUI/main.cpp" | remoto "cat > /usr/local/share/salami/ui/main.cpp"
 cat "$AQUI/cliente.c" | remoto "cat > /usr/local/share/salami/ui/cliente.c"
+cat "$AQUI/encendido.c" | remoto "cat > /usr/local/share/salami/ui/encendido.c"
+cat "$AQUI/../wob/wob.ini" | remoto "mkdir -p /root/.config/wob; cat > /root/.config/wob/wob.ini"
 cat "$AQUI/salami-ui-wrapper" | remoto "cat > /usr/local/bin/salami-ui; chmod 755 /usr/local/bin/salami-ui"
 cat "$AQUI/../scripts/salami-video" | remoto "cat > /usr/local/bin/salami-video; chmod 755 /usr/local/bin/salami-video"
 cat "$AQUI/../scripts/salami-foto" | remoto "cat > /usr/local/bin/salami-foto; chmod 755 /usr/local/bin/salami-foto"
-for f in salami-cam-preview salami-camara-prep salami-camara-estado salami-panel salami-panel-estado salami-eventos salami-estado-service salami-ventanas salami-ventanas-list salami-terminal salami-navegador salami-fotos-list salami-snapshot salami-smoke-test salami-medir salami-rotar salami-recuperar ; do cat "$AQUI/../scripts/$f" | remoto "cat > /usr/local/bin/$f; chmod 755 /usr/local/bin/$f"; done
+for f in salami-cam-preview salami-camara-prep salami-camara-estado salami-panel salami-panel-estado salami-eventos salami-estado-service salami-ventanas salami-ventanas-list salami-terminal salami-navegador salami-fotos-list salami-snapshot salami-smoke-test salami-medir salami-rotar salami-recuperar salami-idioma salami-encendido-supervise ; do cat "$AQUI/../scripts/$f" | remoto "cat > /usr/local/bin/$f; chmod 755 /usr/local/bin/$f"; done
 cat "$AQUI/../scripts/salami-supervise" | remoto "cat > /usr/local/bin/salami-supervise; chmod 755 /usr/local/bin/salami-supervise"
 echo "== compilar en el movil"
 remoto 'killall salami-ui salami-ui-bin 2>/dev/null; cd /usr/local/share/salami/ui; ok=0; for i in 1 2; do /usr/lib/qt6/libexec/moc main.cpp -o main.moc && g++ -O2 -fPIC -std=c++17 main.cpp -o salami-ui $(pkg-config --cflags --libs Qt6Quick Qt6Gui Qt6Qml) && ok=1 && break; sleep 1; done; [ "$ok" = 1 ] && install -m 755 salami-ui /usr/local/bin/salami-ui-bin && ln -sf /usr/local/bin/salami-ui /usr/local/bin/salami-ajustes && echo compilado' || { echo "fallo la compilacion"; exit 1; }
+echo "== compilar lector de la tecla de encendido"
+remoto 'cd /usr/local/share/salami/ui && gcc -O2 -o salami-encendido encendido.c && install -m 755 salami-encendido /usr/local/bin/salami-encendido && echo encendido-ok' || { echo "fallo encendido.c"; exit 1; }
 echo "== compilar cliente C del socket"
 remoto 'cd /usr/local/share/salami/ui && gcc -O2 -o salami-ui-enviar cliente.c && install -m 755 salami-ui-enviar /usr/local/bin/salami-ui-enviar && echo cliente-ok' || { echo "fallo el cliente C"; exit 1; }
 echo "== comprobar herramientas de camara"

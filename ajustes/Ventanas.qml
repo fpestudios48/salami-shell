@@ -8,6 +8,9 @@ Item {
     property color texto: "#f2fbf6"
     property color suave: "#9fb9ad"
     property var ventanas: []
+    property string idioma: puente.idioma()
+
+    function t(es, en) { return idioma === "en" ? en : es; }
 
     function cargar() {
         var s = puente.leer("/run/salami-ventanas"); var a = [];
@@ -26,8 +29,8 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 18 * raiz.esc; leftMargin: 20 * raiz.esc; rightMargin: 20 * raiz.esc }
         spacing: 12 * raiz.esc
         Column { spacing: 0
-            Text { text: "Ventanas"; color: raiz.texto; font.pixelSize: 28 * raiz.esc; font.weight: Font.Light }
-            Text { text: "Toca para enfocar · ✕ para cerrar"; color: raiz.suave; font.pixelSize: 10 * raiz.esc } }
+            Text { text: raiz.t("Ventanas", "Windows"); color: raiz.texto; font.pixelSize: 28 * raiz.esc; font.weight: Font.Light }
+            Text { text: raiz.t("Toca para enfocar · ✕ para cerrar", "Tap to focus · ✕ to close"); color: raiz.suave; font.pixelSize: 10 * raiz.esc } }
         Item { width: parent.width - 230 * raiz.esc; height: 1 }
         Rectangle { width: 42 * raiz.esc; height: 42 * raiz.esc; radius: 21 * raiz.esc; color: "transparent"; border.color: "#88e8fff4"; border.width: 1
             Text { anchors.centerIn: parent; text: "×"; color: raiz.texto; font.pixelSize: 24 * raiz.esc }
@@ -38,7 +41,7 @@ Item {
         anchors { left: parent.left; right: parent.right; top: cabecera.bottom; bottom: parent.bottom; topMargin: 14 * raiz.esc }
         contentWidth: width; contentHeight: col.height + 70 * raiz.esc; clip: true; boundsBehavior: Flickable.StopAtBounds
         Column { id: col; x: 18 * raiz.esc; width: parent.width - 36 * raiz.esc; spacing: 8 * raiz.esc
-            Text { text: raiz.ventanas.length === 0 ? "No hay ventanas abiertas" : ""; color: raiz.suave; font.pixelSize: 14 * raiz.esc; visible: raiz.ventanas.length === 0; topPadding: 30 * raiz.esc }
+            Text { text: raiz.ventanas.length === 0 ? raiz.t("No hay ventanas abiertas", "No open windows") : ""; color: raiz.suave; font.pixelSize: 14 * raiz.esc; visible: raiz.ventanas.length === 0; topPadding: 30 * raiz.esc }
             Repeater { model: raiz.ventanas
                 Rectangle { width: col.width; height: 70 * raiz.esc; color: "#22000000"; border.color: "#44e8fff4"; border.width: 1; radius: 4 * raiz.esc
                     Column { anchors { left: parent.left; leftMargin: 12 * raiz.esc; right: parent.right; rightMargin: 100 * raiz.esc; verticalCenter: parent.verticalCenter } spacing: 2 * raiz.esc
@@ -58,7 +61,7 @@ Item {
         }
     }
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 44 * raiz.esc } height: 38 * raiz.esc; color: "#55a52a22"; border.color: "#88ff9b8f"; border.width: 1
-        Text { anchors.centerIn: parent; text: "Cerrar todas"; color: "#ffffff"; font.pixelSize: 12 * raiz.esc }
+        Text { anchors.centerIn: parent; text: raiz.t("Cerrar todas", "Close all"); color: "#ffffff"; font.pixelSize: 12 * raiz.esc }
         MouseArea { anchors.fill: parent; onClicked: { for (var i=0;i<raiz.ventanas.length;i++) puente.cmd("swaymsg [con_id=" + raiz.ventanas[i].id + "] kill"); recarga.start() } } }
     CloseBar { esc: raiz.esc }
 }
