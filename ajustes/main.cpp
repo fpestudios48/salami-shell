@@ -9,6 +9,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <csignal>
 #include <unistd.h>
 
@@ -16,6 +17,13 @@ static QQuickView *g_view = nullptr;
 static QString g_modo;
 static QLocalServer *g_server = nullptr;
 static void pararCamara();
+
+static void medirEvento(const QString &etiqueta, qint64 ms) {
+    if (!QFile::exists(QStringLiteral("/run/salami-ui-medir"))) return;
+    QFile f(QStringLiteral("/run/salami-ui-medir.log"));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) return;
+    f.write(QByteArray::number(ms) + ' ' + etiqueta.toUtf8() + '\n');
+}
 
 // Socket del daemon en XDG_RUNTIME_DIR (no en /tmp): directorio privado del usuario.
 static QString socketPath() {
@@ -68,6 +76,8 @@ void pararCamara() {
 static bool cargarModo(QQuickView &view, const QString &modo) {
     if (g_modo == QLatin1String("camara")) pararCamara();
     g_modo = modo;
+    QElapsedTimer reloj;
+    reloj.start();
     const QString qml = QStringLiteral("/usr/local/share/salami/ui/") + archivoDeModo(modo);
     view.setSource(QUrl::fromLocalFile(qml));
     if (view.status() != QQuickView::Ready) {
@@ -75,6 +85,7 @@ static bool cargarModo(QQuickView &view, const QString &modo) {
         return false;
     }
     view.showFullScreen();
+    medirEvento(modo, reloj.elapsed());
     return true;
 }
 
