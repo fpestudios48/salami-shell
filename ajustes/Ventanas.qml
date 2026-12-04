@@ -47,14 +47,14 @@ Item {
                     Column { anchors { left: parent.left; leftMargin: 12 * raiz.esc; right: parent.right; rightMargin: 100 * raiz.esc; verticalCenter: parent.verticalCenter } spacing: 2 * raiz.esc
                         Text { text: modelData.app; color: raiz.acento; font.pixelSize: 11 * raiz.esc }
                         Text { text: modelData.titulo; color: raiz.texto; font.pixelSize: 13 * raiz.esc; elide: Text.ElideRight } }
-                    MouseArea { anchors.fill: parent; onClicked: { puente.cmd("swaymsg [con_id=" + modelData.id + "] focus"); puente.salir() } }
+                    MouseArea { anchors.fill: parent; onClicked: { puente.cmd(". /usr/local/bin/salami-env.sh; swaymsg [con_id=" + modelData.id + "] focus"); puente.salir() } }
                     Row { anchors { right: parent.right; rightMargin: 8 * raiz.esc; verticalCenter: parent.verticalCenter } spacing: 6 * raiz.esc
                         Rectangle { width: 38 * raiz.esc; height: 38 * raiz.esc; radius: 19 * raiz.esc; color: "#2bffffff"; border.color: "#66e8fff4"; border.width: 1
                             Text { anchors.centerIn: parent; text: "›"; color: raiz.texto; font.pixelSize: 20 * raiz.esc }
-                            MouseArea { anchors.fill: parent; onClicked: { puente.cmd("swaymsg [con_id=" + modelData.id + "] focus"); puente.salir() } } }
+                            MouseArea { anchors.fill: parent; onClicked: { puente.cmd(". /usr/local/bin/salami-env.sh; swaymsg [con_id=" + modelData.id + "] focus"); puente.salir() } } }
                         Rectangle { width: 38 * raiz.esc; height: 38 * raiz.esc; radius: 19 * raiz.esc; color: "#33ff6b5e"; border.color: "#aaff9b8f"; border.width: 1
                             Text { anchors.centerIn: parent; text: "✕"; color: "#ffffff"; font.pixelSize: 16 * raiz.esc }
-                            MouseArea { anchors.fill: parent; onClicked: { puente.cmd("swaymsg [con_id=" + modelData.id + "] kill"); recarga.start() } } }
+                            MouseArea { anchors.fill: parent; onClicked: { puente.cmd(". /usr/local/bin/salami-env.sh; swaymsg [con_id=" + modelData.id + "] kill"); recarga.start() } } }
                     }
                 }
             }
@@ -62,6 +62,6 @@ Item {
     }
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 44 * raiz.esc } height: 38 * raiz.esc; color: "#55a52a22"; border.color: "#88ff9b8f"; border.width: 1
         Text { anchors.centerIn: parent; text: raiz.t("Cerrar todas", "Close all"); color: "#ffffff"; font.pixelSize: 12 * raiz.esc }
-        MouseArea { anchors.fill: parent; onClicked: { for (var i=0;i<raiz.ventanas.length;i++) puente.cmd("swaymsg [con_id=" + raiz.ventanas[i].id + "] kill"); recarga.start() } } }
+        MouseArea { anchors.fill: parent; onClicked: { for (var i=0;i<raiz.ventanas.length;i++) puente.cmd(". /usr/local/bin/salami-env.sh; swaymsg [con_id=" + raiz.ventanas[i].id + "] kill"); recarga.start() } } }
     CloseBar { esc: raiz.esc }
 }

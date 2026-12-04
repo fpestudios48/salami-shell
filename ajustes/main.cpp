@@ -78,6 +78,26 @@ void pararCamara() {
     QProcess::startDetached(QStringLiteral("/usr/local/bin/salami-cam-preview"), {QStringLiteral("stop")});
 }
 
+// Sway: una ventana normal no tapa una app en pantalla completa. Al mostrar la
+// shell hay que ponerla tambien en fullscreen y enfocarla, o los toques llegan a
+// la app de debajo (sintoma: el conmutador y sus botones no responden dentro de
+// una app). Se hace con un pequeno retardo para que la ventana ya este mapeada.
+static void traerAlFrente() {
+    // El daemon no hereda SWAYSOCK (solo WAYLAND_DISPLAY/XDG_RUNTIME_DIR), asi que
+    // se localiza el socket a mano; swaymsg no lo autodetecta en este entorno.
+    const QString cmd = QStringLiteral(
+        "S=$(ls /run/user/0/sway-ipc.* 2>/dev/null | head -1); "
+        "[ -n \"$S\" ] && export SWAYSOCK=\"$S\"; "
+        "for i in 1 2; do "
+        "  sleep 0.12; "
+        "  swaymsg -q '[app_id=\"salami-ui-bin\"] fullscreen enable' 2>/dev/null; "
+        "  swaymsg -q '[app_id=\"salami-ui-bin\"] focus' 2>/dev/null; "
+        "  swaymsg -q '[title=\"salami-ui-bin\"] fullscreen enable' 2>/dev/null; "
+        "  swaymsg -q '[title=\"salami-ui-bin\"] focus' 2>/dev/null; "
+        "done");
+    QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), cmd});
+}
+
 // Cambio de pagina dentro de la ventana unica: la primera vez carga Shell.qml
 // (una sola escena con un Loader por pagina) y despues solo activa el Loader.
 // Las paginas se crean una vez y quedan residentes; la camara se para al salir.
@@ -105,6 +125,7 @@ static bool cargarModo(QQuickView &view, const QString &modo) {
     }
     g_modo = modo;
     if (!view.isVisible()) view.showFullScreen();
+    traerAlFrente();
     medirEvento(modo + (frio ? QStringLiteral(" frio") : QStringLiteral(" caliente")), reloj.elapsed());
     return true;
 }
@@ -120,9 +141,23 @@ static void borrar_pid() {
     if (f.readAll().trimmed().toInt() == getpid()) { f.close(); QFile::remove(QStringLiteral("/run/salami-ui.pid")); }
 }
 
+// Los hijos de la shell (puente.cmd, scripts, swaymsg desde QML) heredan su
+// entorno. El daemon no recibe SWAYSOCK y swaymsg no siempre lo autodetecta,
+// asi que se fija aqui: sin esto, los botones que llaman a swaymsg (enfocar,
+// cerrar, cerrar todas) fallan dentro de una app.
+static void asegurarSway() {
+    if (!qEnvironmentVariableIsEmpty("SWAYSOCK")) return;
+    const QDir d(QStringLiteral("/run/user/0"));
+    // Los sockets UNIX no son "Files" para QDir: hay que pedir System/AllEntries.
+    const QStringList l = d.entryList({QStringLiteral("sway-ipc.*")},
+                                      QDir::AllEntries | QDir::System);
+    if (!l.isEmpty()) qputenv("SWAYSOCK", d.filePath(l.first()).toUtf8());
+}
+
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     QGuiApplication::setQuitOnLastWindowClosed(false);
+    asegurarSway();
     QString modo = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("ajustes");
 
     QLocalSocket probe;

@@ -1,3 +1,4 @@
 .cache/
 *.tar.gz
 SHA256SUMS
+__pycache__/
