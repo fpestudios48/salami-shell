@@ -1,8 +1,33 @@
 #!/bin/sh
-# salami-fotos-list: lista las fotos disponibles para la galeria.
+# salami-fotos-list: carpetas y fotos para la galeria (sin tope de 24).
+# Uso: salami-fotos-list [directorio]
+# Escribe /run/salami-fotos    tipo|ruta|nombre   (tipo D=carpeta, F=foto)
+#         /run/salami-fotos-dir  directorio actual
+#         /run/salami-fotos-estado  dir|padre|total_fotos
+DIR="${1:-$(cat /run/salami-fotos-dir 2>/dev/null)}"
+[ -n "$DIR" ] && [ -d "$DIR" ] || DIR=/home/Pictures
+DIR=$(cd "$DIR" 2>/dev/null && pwd) || DIR=/home/Pictures
+printf '%s\n' "$DIR" > /run/salami-fotos-dir
+PADRE=$(dirname "$DIR")
 OUT=/run/salami-fotos; TMP=/run/salami-fotos.tmp
-{ ls -t /home/Pictures/ultima.bmp /home/Pictures/ultima-*.bmp 2>/dev/null | head -24; } | while IFS= read -r f; do
+: > "$TMP"
+if [ "$DIR" = /home/Pictures ]; then
+    [ -d /home/cam ] && printf 'D|%s|camara (raw)\n' /home/cam >> "$TMP"
+    [ -d /run/media/usb ] && printf 'D|%s|USB\n' /run/media/usb >> "$TMP"
+fi
+[ "$PADRE" != "$DIR" ] && printf 'D|%s|..\n' "$PADRE" >> "$TMP"
+for d in "$DIR"/*/; do
+    [ -d "$d" ] || continue
+    d=${d%/}
+    n=$(ls -t "$d"/*.bmp "$d"/*.png "$d"/*.jpg "$d"/*.jpeg 2>/dev/null | grep -c .)
+    [ "$n" -gt 0 ] && printf 'D|%s|%s (%s)\n' "$d" "$(basename "$d")" "$n" >> "$TMP"
+done
+TOTAL=0
+ls -t "$DIR"/*.bmp "$DIR"/*.png "$DIR"/*.jpg "$DIR"/*.jpeg 2>/dev/null | while IFS= read -r f; do
     [ -f "$f" ] || continue
-    printf "%s|%s\n" "$f" "$(basename "$f")"
-done > "$TMP"
+    printf 'F|%s|%s\n' "$f" "$(basename "$f")"
+done >> "$TMP"
+TOTAL=$(grep -c '^F|' "$TMP" 2>/dev/null || true)
+[ -n "$TOTAL" ] || TOTAL=0
+printf '%s|%s|%s\n' "$DIR" "$PADRE" "$TOTAL" > /run/salami-fotos-estado
 mv -f "$TMP" "$OUT"
