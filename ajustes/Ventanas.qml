@@ -14,7 +14,7 @@ Item {
         if (s) { var ls = s.split("\n"); for (var i=0;i<ls.length;i++){ var p=ls[i].split("|"); if(p.length>=3) a.push({id:p[0], app:p[1], titulo:p[2]}); } }
         ventanas = a;
     }
-    Component.onCompleted: { puente.cmd("/usr/local/bin/salami-ventanas-list"); carga.start() }
+    onVisibleChanged: if (visible) { puente.cmd("/usr/local/bin/salami-ventanas-list"); carga.start() }
     Timer { id: carga; interval: 500; repeat: false; onTriggered: raiz.cargar() }
     Timer { id: recarga; interval: 350; repeat: false; onTriggered: { puente.cmd("/usr/local/bin/salami-ventanas-list"); carga.start() } }
 

@@ -20,7 +20,7 @@ Item {
         kernel = puente.ejecutar("uname -r");
         clave = puente.ejecutar("/usr/local/bin/salami-clave estado");
     }
-    Timer { interval: 4000; running: true; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
+    Timer { interval: 4000; running: raiz.visible; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
     Timer { id: refresco; interval: 700; repeat: false; onTriggered: raiz.actualizar() }
 
     Row {
@@ -54,8 +54,8 @@ Item {
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⚿"; titulo: "Bloqueo de pantalla"; valor: raiz.clave === "definida" ? "Activado" : "Sin clave"; subtitulo: raiz.clave === "definida" ? "" : "Poner una clave"; onClicked: { puente.cmd("/usr/local/bin/salami-terminal -e /usr/local/bin/salami-clave poner"); puente.salir() } }
             SailRow { visible: raiz.clave === "definida"; width: parent.width; esc: raiz.esc; glyph: "⨯"; titulo: "Quitar clave"; subtitulo: "Desactiva la pantalla de bloqueo"; onClicked: { puente.cmd("/usr/local/bin/salami-terminal -e /usr/local/bin/salami-clave quitar"); puente.salir() } }
             Text { text: "SISTEMA"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
-            SailRow { width: parent.width; esc: raiz.esc; glyph: "◔"; titulo: "Eventos"; subtitulo: "Notificaciones y accesos"; onClicked: { puente.abrir("eventos"); puente.salir() } }
-            SailRow { width: parent.width; esc: raiz.esc; glyph: "⊞"; titulo: "Lanzador"; subtitulo: "Aplicaciones"; onClicked: { puente.abrir("launcher"); puente.salir() } }
+            SailRow { width: parent.width; esc: raiz.esc; glyph: "◔"; titulo: "Eventos"; subtitulo: "Notificaciones y accesos"; onClicked: puente.mostrar("eventos") }
+            SailRow { width: parent.width; esc: raiz.esc; glyph: "⊞"; titulo: "Lanzador"; subtitulo: "Aplicaciones"; onClicked: puente.mostrar("launcher") }
             Text { text: raiz.kernel; color: raiz.suave; font.pixelSize: 9 * raiz.esc; topPadding: 2 * raiz.esc; bottomPadding: 10 * raiz.esc }
         }
     }

@@ -14,7 +14,7 @@ Item {
         if (s) { var l = s.split("\n"); for (var i=0;i<l.length;i++){ var p=l[i].split("|"); if(p.length>=2) a.push({ruta:p[0], nombre:p[1]}); } }
         fotos = a;
     }
-    Component.onCompleted: { puente.cmd("/usr/local/bin/salami-fotos-list"); carga.start() }
+    onVisibleChanged: if (visible) { puente.cmd("/usr/local/bin/salami-fotos-list"); carga.start() }
     Timer { id: carga; interval: 500; repeat: false; onTriggered: raiz.cargar() }
 
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }

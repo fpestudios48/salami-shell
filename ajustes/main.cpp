@@ -10,6 +10,8 @@
 #include <QLocalSocket>
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QQuickItem>
+#include <QVariant>
 #include <csignal>
 #include <unistd.h>
 
@@ -17,7 +19,11 @@ static QQuickView *g_view = nullptr;
 static QString g_modo;
 static QLocalServer *g_server = nullptr;
 static void pararCamara();
+static bool cargarModo(QQuickView &view, const QString &modo);
 
+// Instrumentacion de medida (solo si existe /run/salami-ui-medir): anota en
+// /run/salami-ui-medir.log los milisegundos que tarda cada cambio de pagina.
+// Lo usa salami-medir para separar latencia de la UI de la del cliente.
 static void medirEvento(const QString &etiqueta, qint64 ms) {
     if (!QFile::exists(QStringLiteral("/run/salami-ui-medir"))) return;
     QFile f(QStringLiteral("/run/salami-ui-medir.log"));
@@ -53,39 +59,44 @@ public:
     Q_INVOKABLE void abrir(const QString &modo) {
         QProcess::startDetached(QStringLiteral("/usr/local/bin/salami-ui"), {modo});
     }
+    // Cambio de pagina dentro del mismo proceso (sin lanzar cliente).
+    Q_INVOKABLE void mostrar(const QString &modo) { if (g_view) cargarModo(*g_view, modo); }
     Q_INVOKABLE bool existe(const QString &ruta) { return QFile::exists(ruta); }
     Q_INVOKABLE void salir() { if (g_modo == QLatin1String("camara")) pararCamara(); if (g_view) g_view->hide(); }
 };
-
-static QString archivoDeModo(const QString &modo) {
-    if (modo == QLatin1String("launcher")) return QStringLiteral("Launcher.qml");
-    if (modo == QLatin1String("camara")) return QStringLiteral("Camara.qml");
-    if (modo == QLatin1String("reloj")) return QStringLiteral("Reloj.qml");
-    if (modo == QLatin1String("bateria")) return QStringLiteral("Bateria.qml");
-    if (modo == QLatin1String("panel")) return QStringLiteral("Panel.qml");
-    if (modo == QLatin1String("eventos")) return QStringLiteral("Eventos.qml");
-    if (modo == QLatin1String("ventanas")) return QStringLiteral("Ventanas.qml");
-    if (modo == QLatin1String("galeria")) return QStringLiteral("Galeria.qml");
-    return QStringLiteral("Ajustes.qml");
-}
 
 void pararCamara() {
     QProcess::startDetached(QStringLiteral("/usr/local/bin/salami-cam-preview"), {QStringLiteral("stop")});
 }
 
+// Cambio de pagina dentro de la ventana unica: la primera vez carga Shell.qml
+// (una sola escena con un Loader por pagina) y despues solo activa el Loader.
+// Las paginas se crean una vez y quedan residentes; la camara se para al salir.
 static bool cargarModo(QQuickView &view, const QString &modo) {
-    if (g_modo == QLatin1String("camara")) pararCamara();
-    g_modo = modo;
+    if (g_modo == QLatin1String("camara") && modo != QLatin1String("camara")) pararCamara();
     QElapsedTimer reloj;
     reloj.start();
-    const QString qml = QStringLiteral("/usr/local/share/salami/ui/") + archivoDeModo(modo);
-    view.setSource(QUrl::fromLocalFile(qml));
-    if (view.status() != QQuickView::Ready) {
-        for (const QQmlError &err : view.errors()) qWarning().noquote() << err.toString();
-        return false;
+    bool frio = true;
+    QQuickItem *raiz = view.rootObject();
+    if (!raiz) {
+        view.setSource(QUrl::fromLocalFile(QStringLiteral("/usr/local/share/salami/ui/Shell.qml")));
+        if (view.status() != QQuickView::Ready) {
+            for (const QQmlError &err : view.errors()) qWarning().noquote() << err.toString();
+            return false;
+        }
+        raiz = view.rootObject();
     }
-    view.showFullScreen();
-    medirEvento(modo, reloj.elapsed());
+    if (raiz) {
+        QVariant ret;
+        if (QMetaObject::invokeMethod(raiz, "mostrar", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QVariant, ret), Q_ARG(QVariant, modo)))
+            frio = ret.toBool();
+        else
+            qWarning() << "Shell.qml no expone mostrar()";
+    }
+    g_modo = modo;
+    if (!view.isVisible()) view.showFullScreen();
+    medirEvento(modo + (frio ? QStringLiteral(" frio") : QStringLiteral(" caliente")), reloj.elapsed());
     return true;
 }
 

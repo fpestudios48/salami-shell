@@ -8,7 +8,8 @@ Item {
     property color texto: "#eef4ff"
     property color suave: "#c2d2e6"
     property color borde: "#73dcecff"
-    opacity: 0; Component.onCompleted: entrada.start()
+    opacity: 0
+    onVisibleChanged: if (visible) { raiz.opacity = 0; entrada.start() }
     NumberAnimation { id: entrada; target: raiz; property: "opacity"; to: 1; duration: 180 }
 
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-foto.jpg"; fillMode: Image.PreserveAspectCrop }
@@ -34,7 +35,7 @@ Item {
     }
 
     Timer {
-        interval: 1000; running: true; repeat: true; triggeredOnStart: true
+        interval: 1000; running: raiz.visible; repeat: true; triggeredOnStart: true
         onTriggered: {
             var d = new Date();
             hora.text = Qt.formatTime(d, "HH:mm");

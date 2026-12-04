@@ -50,7 +50,9 @@ Item {
         raiz.ultimaFoto = hay ? "file:///home/Pictures/ultima.bmp" : ""
     }
 
-    Component.onCompleted: { recargar(); puente.cmd("/usr/local/bin/salami-camara-prep"); iniciarPreview() }
+    Component.onCompleted: recargar()
+    // Pagina residente: la camara solo vive mientras la pagina esta visible.
+    onVisibleChanged: if (visible) { puente.cmd("/usr/local/bin/salami-camara-prep"); iniciarPreview() } else { pararPreview() }
     Component.onDestruction: pararPreview()
     NumberAnimation { id: entrada; target: raiz; property: "opacity"; to: 1; duration: 180; easing.type: Easing.OutCubic }
     opacity: 1
@@ -67,7 +69,7 @@ Item {
     }
     Rectangle { anchors.fill: parent; color: "#061018"; opacity: 0.10 }
 
-    Timer { interval: 1500; running: true; repeat: true; triggeredOnStart: true
+    Timer { interval: 1500; running: raiz.visible; repeat: true; triggeredOnStart: true
         onTriggered: {
             raiz.camaraOk = puente.existe("/dev/video6")
             if (raiz.camaraOk && !raiz.previewOn) raiz.iniciarPreview()
@@ -100,7 +102,7 @@ Item {
         Text { id: bat; text: "-- %"; color: raiz.texto; font.pixelSize: 15 * raiz.esc; anchors.verticalCenter: parent.verticalCenter }
         Text { id: reloj; text: "--:--"; color: raiz.texto; font.pixelSize: 17 * raiz.esc; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
     }
-    Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true
+    Timer { interval: 1000; running: raiz.visible; repeat: true; triggeredOnStart: true
         onTriggered: { reloj.text = Qt.formatTime(new Date(), "HH:mm"); bat.text = (puente.leer("/sys/class/power_supply/qcom-battmgr-bat/capacity") || "?") + " %" } }
 
     // Galeria / obturador
@@ -115,7 +117,7 @@ Item {
             Rectangle { width: 54 * raiz.esc; height: 54 * raiz.esc; radius: 27 * raiz.esc; color: "#33ffffff"; border.color: raiz.borde; border.width: 1; anchors.verticalCenter: parent.verticalCenter; clip: true
                 Image { anchors.fill: parent; source: raiz.ultimaFoto; fillMode: Image.PreserveAspectCrop; visible: raiz.ultimaFoto !== "" }
                 Text { anchors.centerIn: parent; text: "▣"; color: raiz.texto; font.pixelSize: 22 * raiz.esc; visible: raiz.ultimaFoto === "" }
-                MouseArea { anchors.fill: parent; onClicked: puente.abrir("galeria") } }
+                MouseArea { anchors.fill: parent; onClicked: puente.mostrar("galeria") } }
             Rectangle { width: 96 * raiz.esc; height: 96 * raiz.esc; radius: 48 * raiz.esc; color: "transparent"; border.color: "#f2ffffff"; border.width: 2 * raiz.esc
                 Rectangle { anchors.centerIn: parent; width: 78 * raiz.esc; height: 78 * raiz.esc; radius: 39 * raiz.esc; color: "#eef4ff" }
                 scale: pulsado ? 0.92 : 1.0; property bool pulsado: false
@@ -144,7 +146,7 @@ Item {
     } }
 
     // Hook de prueba (autoshot/autovideo)
-    Timer { interval: 1000; running: true; repeat: true
+    Timer { interval: 1000; running: raiz.visible; repeat: true
         onTriggered: {
             if (puente.existe("/tmp/salami-camara-autovideo")) { puente.cmd("rm -f /tmp/salami-camara-autovideo"); raiz.grabarVideo() }
             else if (raiz.camaraOk && puente.existe("/tmp/salami-camara-autoshot")) { puente.cmd("rm -f /tmp/salami-camara-autoshot"); raiz.disparar() }

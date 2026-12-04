@@ -14,7 +14,8 @@ Item {
     property string volt: "?"
     property string cur: "?"
     property string salud: "?"
-    opacity: 0; Component.onCompleted: entrada.start()
+    opacity: 0
+    onVisibleChanged: if (visible) { raiz.opacity = 0; entrada.start() }
     NumberAnimation { id: entrada; target: raiz; property: "opacity"; to: 1; duration: 180 }
 
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-foto.jpg"; fillMode: Image.PreserveAspectCrop }
@@ -59,7 +60,7 @@ Item {
     }
 
     Timer {
-        interval: 2000; running: true; repeat: true; triggeredOnStart: true
+        interval: 2000; running: raiz.visible; repeat: true; triggeredOnStart: true
         onTriggered: {
             var B = "/sys/class/power_supply/qcom-battmgr-bat/";
             raiz.cap = puente.leer(B + "capacity") || "?";

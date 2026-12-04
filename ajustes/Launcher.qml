@@ -15,7 +15,8 @@ Item {
         if (s) { var ls = s.split("\n"); for (var i=0;i<ls.length;i++){ var p=ls[i].split("|"); if(p.length>=4 && p[0]==="A") arr.push({name:p[1], glyph:p[2], cmd:p[3]}); } }
         apps = arr;
     }
-    Component.onCompleted: { puente.cmd("/usr/local/bin/salami-apps"); carga.start() }
+    // Pagina residente: al mostrarse se refresca la lista, no al cargarse.
+    onVisibleChanged: if (visible) { puente.cmd("/usr/local/bin/salami-apps"); carga.start() }
 
     opacity: 1
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
@@ -33,7 +34,7 @@ Item {
             Text { id: hora; text: "--:--"; color: raiz.texto; font.pixelSize: 26 * raiz.esc; font.weight: Font.Light }
             Text { text: "Aplicaciones"; color: raiz.suave; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc } }
     }
-    Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: hora.text = Qt.formatTime(new Date(), "HH:mm") }
+    Timer { interval: 1000; running: raiz.visible; repeat: true; triggeredOnStart: true; onTriggered: hora.text = Qt.formatTime(new Date(), "HH:mm") }
     Timer { id: carga; interval: 700; repeat: false; onTriggered: raiz.cargar() }
 
     Flickable {

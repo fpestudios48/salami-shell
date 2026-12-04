@@ -12,6 +12,9 @@ Item {
     property string wifi: ""
     property string bat: "?"
 
+    // La pagina es residente: al mostrarse entra deslizando desde arriba.
+    onVisibleChanged: if (visible) { contenido.y = -contenido.height; Qt.callLater(function() { contenido.y = 0 }) }
+
     Image { anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-ui.jpg"; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.73 }
 
@@ -30,14 +33,13 @@ Item {
             else if (p[0] === "bat") bat = p[1];
         }
     }
-    Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
+    Timer { interval: 3000; running: raiz.visible; repeat: true; triggeredOnStart: true; onTriggered: raiz.actualizar() }
     Timer { id: refresco; interval: 700; repeat: false; onTriggered: raiz.actualizar() }
 
     Item {
         id: contenido
         anchors.fill: parent
         y: -height
-        Component.onCompleted: y = 0
         Behavior on y { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
         Row {
@@ -70,11 +72,11 @@ Item {
             CircleTile { esc: raiz.esc; glyph: "⌁"; label: "Bluetooth"; active: raiz.btActivo; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
             CircleTile { esc: raiz.esc; glyph: "⟳"; label: "Rotar"; onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
             CircleTile { esc: raiz.esc; glyph: "▣"; label: "Captura"; onClicked: puente.cmd("/usr/local/bin/salami-shot") }
-            CircleTile { esc: raiz.esc; glyph: "⚙"; label: "Ajustes"; onClicked: { puente.abrir("ajustes"); puente.salir() } }
-            CircleTile { esc: raiz.esc; glyph: "◉"; label: "Camara"; onClicked: { puente.abrir("camara"); puente.salir() } }
+            CircleTile { esc: raiz.esc; glyph: "⚙"; label: "Ajustes"; onClicked: puente.mostrar("ajustes") }
+            CircleTile { esc: raiz.esc; glyph: "◉"; label: "Camara"; onClicked: puente.mostrar("camara") }
             CircleTile { esc: raiz.esc; glyph: ">_"; label: "Terminal"; onClicked: { puente.salir(); puente.cmd("/usr/local/bin/salami-terminal") } }
-            CircleTile { esc: raiz.esc; glyph: "⊞"; label: "Apps"; onClicked: { puente.abrir("launcher"); puente.salir() } }
-            CircleTile { esc: raiz.esc; glyph: "◔"; label: "Eventos"; onClicked: { puente.abrir("eventos"); puente.salir() } }
+            CircleTile { esc: raiz.esc; glyph: "⊞"; label: "Apps"; onClicked: puente.mostrar("launcher") }
+            CircleTile { esc: raiz.esc; glyph: "◔"; label: "Eventos"; onClicked: puente.mostrar("eventos") }
         }
 
         Column {
@@ -93,7 +95,7 @@ Item {
         Row {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 526 * raiz.esc; leftMargin: 24 * raiz.esc; rightMargin: 24 * raiz.esc }
             spacing: 18 * raiz.esc
-            Text { text: "Eventos"; color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: { puente.abrir("eventos"); puente.salir() } } }
+            Text { text: "Eventos"; color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: puente.mostrar("eventos") } }
             Item { width: parent.width - 210 * raiz.esc; height: 1 }
             Text { text: raiz.notifs > 0 ? (raiz.notifs + " notificaciones") : "Sin notificaciones"; color: raiz.suave; font.pixelSize: 11 * raiz.esc }
         }
