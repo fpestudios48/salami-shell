@@ -22,14 +22,14 @@ if [ "$ORDEN" = "1" ]; then
     echo "$ROT" > "$R" 2>/dev/null
 fi
 case "$ROT" in
-    0) ANG=0 ;;
+    0) ANG=normal ;;
     1) ANG=90 ;;
     2) ANG=180 ;;
     3) ANG=270 ;;
 esac
 swaymsg output DSI-1 transform "$ANG" >/dev/null 2>&1
 if [ "$ORDEN" = "1" ]; then
-    /usr/local/bin/salami-avisar "Pantalla" "Rotacion: $ANG°"
+    /usr/local/bin/salami-avisar "Pantalla" "Rotacion: $ANG° (interfaz en prototipo: horizontal aun no soportado)"
     pkill -x lisgd 2>/dev/null  # el supervisor lo relanza con la nueva orientacion
 fi
 exit 0
