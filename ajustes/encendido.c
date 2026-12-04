@@ -15,7 +15,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+
+static void registrar(const char *txt) {
+    int fd = open("/run/salami-encendido.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    time_t t = time(NULL);
+    char linea[64];
+    int n = snprintf(linea, sizeof linea, "%ld %s\n", (long)t, txt);
+    if (n > 0) { ssize_t r = write(fd, linea, (size_t)n); (void)r; }
+    close(fd);
+}
 
 static int encontrar_pwrkey(char *ruta, size_t n) {
     for (int i = 0; i < 64; i++) {
@@ -57,6 +68,7 @@ int main(int argc, char **argv) {
             continue;
         }
         if (ev.type == EV_KEY && ev.code == KEY_POWER && ev.value == 1) {
+            registrar("KEY_POWER");
             /* No bloquear el bucle: el script es corto y detached */
             if (fork() == 0) {
                 execl("/usr/local/bin/salami-power", "salami-power", (char *)NULL);
