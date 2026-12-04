@@ -10,6 +10,7 @@ remoto "mkdir -p /usr/local/share/salami/ui"
 cat "$AQUI/../variantes/D-cristal/assets/fondo-ui.jpg" | remoto "cat > /usr/local/share/salami/fondo-ui.jpg"
 for f in "$AQUI"/*.qml; do cat "$f" | remoto "cat > /usr/local/share/salami/ui/$(basename "$f")"; done
 cat "$AQUI/main.cpp" | remoto "cat > /usr/local/share/salami/ui/main.cpp"
+cat "$AQUI/cliente.c" | remoto "cat > /usr/local/share/salami/ui/cliente.c"
 cat "$AQUI/salami-ui-wrapper" | remoto "cat > /usr/local/bin/salami-ui; chmod 755 /usr/local/bin/salami-ui"
 cat "$AQUI/../scripts/salami-video" | remoto "cat > /usr/local/bin/salami-video; chmod 755 /usr/local/bin/salami-video"
 cat "$AQUI/../scripts/salami-foto" | remoto "cat > /usr/local/bin/salami-foto; chmod 755 /usr/local/bin/salami-foto"
@@ -17,6 +18,8 @@ for f in salami-cam-preview salami-camara-prep salami-camara-estado salami-panel
 cat "$AQUI/../scripts/salami-supervise" | remoto "cat > /usr/local/bin/salami-supervise; chmod 755 /usr/local/bin/salami-supervise"
 echo "== compilar en el movil"
 remoto 'killall salami-ui salami-ui-bin 2>/dev/null; cd /usr/local/share/salami/ui; ok=0; for i in 1 2; do /usr/lib/qt6/libexec/moc main.cpp -o main.moc && g++ -O2 -fPIC -std=c++17 main.cpp -o salami-ui $(pkg-config --cflags --libs Qt6Quick Qt6Gui Qt6Qml) && ok=1 && break; sleep 1; done; [ "$ok" = 1 ] && install -m 755 salami-ui /usr/local/bin/salami-ui-bin && ln -sf /usr/local/bin/salami-ui /usr/local/bin/salami-ajustes && echo compilado' || { echo "fallo la compilacion"; exit 1; }
+echo "== compilar cliente C del socket"
+remoto 'cd /usr/local/share/salami/ui && gcc -O2 -o salami-ui-enviar cliente.c && install -m 755 salami-ui-enviar /usr/local/bin/salami-ui-enviar && echo cliente-ok' || { echo "fallo el cliente C"; exit 1; }
 echo "== comprobar herramientas de camara"
 remoto 'falta=""; for b in raw10bmp raw10jpg raw10preview bmp-sanear raw10avg rotate24 mkavi.py; do command -v "$b" >/dev/null 2>&1 || falta="$falta $b"; done; if [ -n "$falta" ]; then echo "AVISO: faltan herramientas de camara:$falta — instala el paquete salami-camera-cphy (cd tools && make install)"; else echo "herramientas de camara ok"; fi'
 echo "== desplegar rail y lanzador"
