@@ -44,9 +44,12 @@ else
 fi
 rm -f /tmp/live-foto.raw
 if [ ! -s /tmp/foto.raw ]; then echo "frame vacio" >>"$LOG"; echo "frame vacio"; exit 3; fi
-if [ "${SALAMI_KEEP_RAW:-0}" = 1 ]; then
+# Guardar el RAW permite recalibrar color/tono sin repetir la foto.
+# Por defecto se guarda (ultimas 8); SALAMI_KEEP_RAW=0 lo desactiva.
+if [ "${SALAMI_KEEP_RAW:-1}" != 0 ]; then
     mkdir -p /home/cam/raw
     cp -f /tmp/foto.raw "/home/cam/raw/foto-$(date +%Y%m%d-%H%M%S).raw" 2>/dev/null || true
+    ls -1t /home/cam/raw/foto-*.raw 2>/dev/null | tail -n +9 | xargs -r rm -f
 fi
 
 if ! /usr/local/bin/raw10bmp /tmp/foto.raw "$OUT.orig" 4096 3072 2 >>"$LOG" 2>&1; then
