@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-04
+
+### Fixed
+
+- Wake from idle could leave the screen black: the idle handler saved the already-dimmed
+  brightness (as low as 20/2047) and the power button turned the panel on without restoring it.
+  Brightness save/restore now keeps a 25% floor, relative changes stop at 5%, and the power button
+  restores brightness when waking.
+
 ## [2.1.0] - 2026-12-04
 
 ### Changed

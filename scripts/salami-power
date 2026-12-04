@@ -15,7 +15,12 @@ except Exception:
 }
 
 case "$(dpms)" in
-    off) swaymsg output DSI-1 dpms on >/dev/null 2>&1 ; exit 0 ;;
+    off)
+        # Despertar tiene que restaurar el brillo: si el timeout de inactividad lo
+        # dejo atenuado, encender sin mas deja la pantalla casi negra.
+        swaymsg output DSI-1 dpms on >/dev/null 2>&1
+        /usr/local/bin/salami-brillo restaurar >/dev/null 2>&1
+        exit 0 ;;
 esac
 
 if pidof swaylock >/dev/null 2>&1; then

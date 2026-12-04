@@ -16,10 +16,23 @@ case "${1:-}" in
         if [ -n "$A" ] && [ -n "$M" ] && [ "$M" -gt 0 ]; then echo $(( A * 100 / M )); else echo 0; fi
         exit 0 ;;
     guardar)
-        get > "$RUN_DIR/salami-brillo.ant" 2>/dev/null
+        # No guardar nunca un brillo ya atenuado: si el guardado ocurre durante el
+        # apagado por inactividad, "restaurar" deja la pantalla casi negra y parece
+        # que el movil no enciende. Minimo recordado: 25 %.
+        GA=$(get); GM=$(max)
+        if [ -n "$GA" ] && [ -n "$GM" ] && [ "$GM" -gt 0 ]; then
+            GMIN=$(( GM * 25 / 100 ))
+            [ "$GA" -lt "$GMIN" ] && GA=$GMIN
+            echo "$GA" > "$RUN_DIR/salami-brillo.ant" 2>/dev/null
+        fi
         exit 0 ;;
     restaurar)
-        [ -s "$RUN_DIR/salami-brillo.ant" ] && brightnessctl -d "$D" set "$(cat "$RUN_DIR/salami-brillo.ant")" >/dev/null 2>&1
+        RM=$(max); [ -n "$RM" ] && [ "$RM" -gt 0 ] || RM=2047
+        RMIN=$(( RM * 25 / 100 ))
+        RV=$(cat "$RUN_DIR/salami-brillo.ant" 2>/dev/null)
+        case "$RV" in ''|*[!0-9]*) RV=$(( RM * 60 / 100 )) ;; esac
+        [ "$RV" -lt "$RMIN" ] && RV=$RMIN
+        brightnessctl -d "$D" set "$RV" >/dev/null 2>&1
         exit 0 ;;
     ahora)
         get; exit 0 ;;
@@ -34,7 +47,9 @@ case "$N" in
     -*) NV=$(( ACT - MAX * ${N#-} / 100 )) ;;
     *)  NV=$(( MAX * N / 100 )) ;;
 esac
-[ "$NV" -lt 20 ] && NV=20
+# suelo del 5 %: por debajo la pantalla parece apagada aunque este encendida
+NMIN=$(( MAX * 5 / 100 ))
+[ "$NV" -lt "$NMIN" ] && NV=$NMIN
 [ "$NV" -gt "$MAX" ] && NV=$MAX
 brightnessctl -d "$D" set "$NV" >/dev/null 2>&1
 # Solo escribir en el FIFO si wob esta vivo: abrir un FIFO sin lector bloquea.
