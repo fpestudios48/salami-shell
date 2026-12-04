@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Gestures: lisgd listened to a fixed `/dev/input/eventN` that can be the power key on some boots,
+  and used 50-unit edge zones in a coordinate space of 5759x12863 device units. It now finds the
+  touchscreen by `by-path`, passes the real geometry and uses a patched lisgd with proportional edge
+  zones (`patches/lisgd-bordes-fraccion.patch`, see `docs/GESTOS.md`).
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
