@@ -1,0 +1,67 @@
+#!/bin/sh
+# salami-recuperar: salidas de emergencia de la interfaz, por SSH o desde la UI.
+#
+#   salami-recuperar estado   -> que esta vivo (sway, shell, supervisor, giro, panel)
+#   salami-recuperar shell    -> reinicia solo la shell (el supervisor la relanza)
+#   salami-recuperar sesion   -> reinicia la sesion grafica (killall sway; /sbin/init2
+#                                vuelve a lanzar salami-session en ~2 s)
+#
+# Con "sesion" se pierden las ventanas abiertas y el teclado en pantalla, pero el
+# movil sigue accesible por SSH: dropbear vive en /sbin/init2, no en la sesion.
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+transform() {
+    S=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.* 2>/dev/null | head -1)
+    [ -n "$S" ] && export SWAYSOCK="$S"
+    swaymsg -t get_outputs 2>/dev/null | sed -n 's/^[[:space:]]*"transform": "\([a-zA-Z0-9]*\)",*$/\1/p' | head -1
+}
+vivo() {
+    echo "sway=$(pidof sway | wc -w) shell=$(pidof salami-ui-bin | wc -w) supervisor=$(pidof salami-supervise | wc -w) swayidle=$(pidof swayidle | wc -w)"
+    echo "giro=$(cat /root/.config/salami/rotacion 2>/dev/null || echo '?') efectivo=$(transform) panel=$(cat /sys/class/drm/card0-DSI-1/dpms 2>/dev/null)"
+}
+esperar_shell() {
+    i=0
+    while [ "$i" -lt 30 ]; do
+        if [ -S "$XDG_RUNTIME_DIR/salami-ui" ] && pidof salami-ui-bin >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    return 1
+}
+
+case "${1:-estado}" in
+    estado) vivo ;;
+    shell)
+        vivo
+        killall salami-ui-bin 2>/dev/null
+        rm -f "$XDG_RUNTIME_DIR/salami-ui" 2>/dev/null
+        if [ -f /run/salami-supervise.pid ] && kill -0 "$(cat /run/salami-supervise.pid 2>/dev/null)" 2>/dev/null; then
+            echo "supervisor vivo: relanzara la shell"
+        else
+            echo "supervisor ausente: arrancandolo"
+            setsid /usr/local/bin/salami-supervise >/tmp/salami-supervise.log 2>&1 </dev/null &
+        fi
+        if esperar_shell; then echo "shell de nuevo en pie"; vivo; exit 0; fi
+        echo "la shell no volvio en 15 s; usar 'salami-recuperar sesion'" >&2
+        exit 1 ;;
+    sesion)
+        echo "reiniciando la sesion grafica (killall sway); se pierden las ventanas abiertas"
+        killall sway 2>/dev/null
+        # /sbin/init2 relanza salami-session; salami-session limpia restos y arranca sway.
+        i=0
+        while [ "$i" -lt 80 ]; do
+            if [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && [ "$(pidof sway | wc -w)" -ge 1 ]; then
+                sleep 2
+                if esperar_shell; then echo "sesion de nuevo en pie"; vivo; exit 0; fi
+            fi
+            sleep 1
+            i=$((i + 1))
+        done
+        echo "la sesion no volvio en 80 s; revisar por SSH: /tmp/salami-supervise.log y /init2.log" >&2
+        exit 1 ;;
+    *) echo "uso: salami-recuperar [estado|shell|sesion]" >&2; exit 2 ;;
+esac

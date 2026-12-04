@@ -41,7 +41,7 @@ Item {
         Column { id: col; x: 22 * raiz.esc; width: parent.width - 44 * raiz.esc; spacing: 2 * raiz.esc
             Text { text: "PANTALLA"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 6 * raiz.esc }
             GlassSlider { id: brillo; width: parent.width; esc: raiz.esc; acento: raiz.acento; onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-brillo " + Math.round(v*100)) } }
-            SailRow { width: parent.width; esc: raiz.esc; glyph: "⟳"; titulo: "Rotar pantalla"; subtitulo: "90 grados"; onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
+            SailRow { width: parent.width; esc: raiz.esc; glyph: "⟳"; titulo: "Rotar pantalla"; subtitulo: "Desactivada: interfaz vertical"; onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⌨"; titulo: "Teclado"; subtitulo: "Mostrar u ocultar"; onClicked: puente.cmd("/usr/local/bin/salami-teclado") }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "▣"; titulo: "Captura de pantalla"; onClicked: puente.cmd("/usr/local/bin/salami-shot") }
             Text { text: "SONIDO"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
@@ -56,7 +56,8 @@ Item {
             Text { text: "SISTEMA"; color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "◔"; titulo: "Eventos"; subtitulo: "Notificaciones y accesos"; onClicked: puente.mostrar("eventos") }
             SailRow { width: parent.width; esc: raiz.esc; glyph: "⊞"; titulo: "Lanzador"; subtitulo: "Aplicaciones"; onClicked: puente.mostrar("launcher") }
-            Text { text: raiz.kernel; color: raiz.suave; font.pixelSize: 9 * raiz.esc; topPadding: 2 * raiz.esc; bottomPadding: 10 * raiz.esc }
+            SailRow { width: parent.width; esc: raiz.esc; glyph: "⟲"; titulo: "Reiniciar interfaz"; subtitulo: "Si la pantalla se queda atascada"; onClicked: { puente.cmd("/usr/local/bin/salami-recuperar shell"); puente.salir() } }
+            Text { text: raiz.kernel; color: raiz.suave; font.pixelSize: 9 * raiz.esc; topPadding: 12 * raiz.esc; bottomPadding: 18 * raiz.esc }
         }
     }
     CloseBar { esc: raiz.esc }
