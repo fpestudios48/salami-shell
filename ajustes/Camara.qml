@@ -58,14 +58,24 @@ Item {
     opacity: 1
 
     Image { id: visor; anchors.fill: parent; source: "file:///usr/local/share/salami/fondo-foto.jpg"; fillMode: Image.PreserveAspectCrop }
-    Image {
-        id: preview
-        width: parent.height; height: parent.width
+    // Visor con la MISMA proporcion que la foto (3:4): antes se recortaba a
+    // pantalla completa y el encuadre no coincidia con lo que luego se guarda.
+    Item {
+        id: marco
+        width: parent.width; height: width * 4 / 3
         anchors.centerIn: parent
-        rotation: -90
-        fillMode: Image.PreserveAspectCrop
-        visible: raiz.previewOk
-        source: raiz.previewOk ? "file:///tmp/salami-preview.jpg?" + raiz.previewTick : ""
+        clip: true
+        Rectangle { anchors.fill: parent; color: "#020604" }
+        Image {
+            id: preview
+            anchors.centerIn: parent
+            width: marco.height; height: marco.width
+            rotation: -90
+            fillMode: Image.PreserveAspectCrop
+            visible: raiz.previewOk
+            source: raiz.previewOk ? "file:///tmp/salami-preview.jpg?" + raiz.previewTick : ""
+        }
+        Rectangle { anchors.fill: parent; color: "transparent"; border.color: "#33e8fff4"; border.width: 1 }
     }
     Rectangle { anchors.fill: parent; color: "#061018"; opacity: 0.10 }
 
