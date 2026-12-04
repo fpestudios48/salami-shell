@@ -37,7 +37,8 @@ fi
 # Unidades de libinput para este panel (ABS_MT_POSITION max); override por env.
 WIDTH="${SALAMI_GESTOS_W:-5759}"
 HEIGHT="${SALAMI_GESTOS_H:-12863}"
-THRESH="${SALAMI_GESTOS_T:-300}"
+THRESH="${SALAMI_GESTOS_T:-220}"
+MARGEN="${SALAMI_GESTOS_M:-1400}"
 
 LISGD="${SALAMI_LISGD:-}"
 if [ -z "$LISGD" ] || [ ! -x "$LISGD" ]; then
@@ -49,8 +50,10 @@ fi
 pkill -x lisgd 2>/dev/null
 sleep 0.2
 
-set -- -d "$DEV" -w "$WIDTH" -h "$HEIGHT" -t "$THRESH" -m 900 -o "$ORI" -r 20
-[ "${SALAMI_GESTOS_DEBUG:-0}" = "1" ] && set -- "$@" -v
+DEBUG="${SALAMI_GESTOS_DEBUG:-0}"
+[ -e /run/salami-gestos-debug ] && DEBUG=1
+set -- -d "$DEV" -w "$WIDTH" -h "$HEIGHT" -t "$THRESH" -m "$MARGEN" -o "$ORI" -r 20
+[ "$DEBUG" = "1" ] && set -- "$@" -v
 while IFS= read -r linea; do
     case "$linea" in
         '') continue ;;
@@ -59,7 +62,7 @@ while IFS= read -r linea; do
     set -- "$@" -g "$linea"
 done < "$CONF"
 
-if [ "${SALAMI_GESTOS_DEBUG:-0}" = "1" ]; then
+if [ "$DEBUG" = "1" ]; then
     echo "[$(date -Is)] $LISGD $*" >> /tmp/lisgd.log
     exec "$LISGD" "$@" >> /tmp/lisgd.log 2>&1
 fi

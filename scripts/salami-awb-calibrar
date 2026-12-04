@@ -40,3 +40,6 @@ case "$KR" in 1.000|1.00|1.0) echo "aviso: la escena no parece blanca (kr=$KR); 
 printf 'kr=%s\nkg=1.0\nkb=%s\n' "$KR" "$KB" > "$CONF"
 echo "awb.conf: $(cat "$CONF" | tr '\n' ' ')"
 echo "referencia: blanco=$BL kr=$KR kb=$KB"
+printf 'ok kr=%s kb=%s blanco=%s\n' "$KR" "$KB" "$BL" > /run/salami-awb-estado
+[ -x /usr/local/bin/salami-avisar ] && /usr/local/bin/salami-avisar "Color" "Balance calibrado: kr=$KR kb=$KB" >/dev/null 2>&1
+exit 0

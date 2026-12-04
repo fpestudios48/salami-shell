@@ -6,7 +6,9 @@ SOCK=${SALAMI_UI_SOCK:-${XDG_RUNTIME_DIR:-/run/user/0}/salami-ui}
 MODE=${1:-ajustes}
 
 enviar() {
-    if [ -x /usr/local/bin/salami-ui-enviar ]; then
+    # -s: tras una instalacion interrumpida el binario puede quedar a 0 bytes;
+    # un script vacio devuelve 0 y el wrapper se creeria que envio el modo.
+    if [ -s /usr/local/bin/salami-ui-enviar ] && [ -x /usr/local/bin/salami-ui-enviar ]; then
         /usr/local/bin/salami-ui-enviar "$MODE" && return 0
     fi
     python3 - "$SOCK" "$MODE" <<'PY'

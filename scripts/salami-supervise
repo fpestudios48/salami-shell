@@ -12,6 +12,13 @@ if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then
 fi
 echo $$ > "$PIDF" 2>/dev/null
 
+# Entorno de Wayland: sin WAYLAND_DISPLAY, Qt intenta xcb y aborta. Se toma del
+# socket real y se fuerza el plugin; tras un reinicio el supervisor puede
+# heredar un entorno sin estas variables (bug visto el 2026-12-04).
+export WAYLAND_DISPLAY=""
+export QT_QPA_PLATFORM=wayland
+if [ -r /usr/local/bin/salami-env.sh ]; then . /usr/local/bin/salami-env.sh; fi
+
 # Esperar a que el compositor publique su socket (el supervisor arranca antes que sway).
 i=0
 while [ "$i" -lt 30 ]; do
@@ -19,15 +26,15 @@ while [ "$i" -lt 30 ]; do
     sleep 1
     i=$((i + 1))
 done
-# Margen para que el exec de sway arranque la shell; si no lo hace, la lanza el supervisor.
 sleep 15
 
 while :; do
-    # pidof y no pgrep -x: el pgrep de busybox no casa el nombre de este binario.
     if ! pidof salami-ui-bin >/dev/null 2>&1; then
-        WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR"/wayland-[0-9]* 2>/dev/null | head -1 | xargs -r basename)
-        [ -n "$WAYLAND_DISPLAY" ] && export WAYLAND_DISPLAY
-        echo "[$(date -Is)] relanzando la shell" >> "$LOG" 2>/dev/null
+        [ -S "$XDG_RUNTIME_DIR/salami-ui" ] && rm -f "$XDG_RUNTIME_DIR/salami-ui"
+        SOCK=$(ls "$XDG_RUNTIME_DIR"/wayland-[0-9]* 2>/dev/null | head -1)
+        [ -n "$SOCK" ] && export WAYLAND_DISPLAY="${SOCK##*/}"
+        [ -z "${WAYLAND_DISPLAY:-}" ] && continue
+        echo "[$(date -Is)] relanzando la shell (WAYLAND_DISPLAY=$WAYLAND_DISPLAY)" >> "$LOG" 2>/dev/null
         /usr/local/bin/salami-ui launcher >> "$LOG" 2>&1
     fi
     sleep 3
