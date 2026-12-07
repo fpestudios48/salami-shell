@@ -1,0 +1,9 @@
+#!/bin/sh
+# salami-panel: abre el centro de control de vidrio.
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+pkill -USR1 wvkbd-salami 2>/dev/null
+if [ -x /usr/local/bin/salami-ui ] && [ -f /usr/local/share/salami/ui/Panel.qml ]; then
+    exec /usr/local/bin/salami-ui panel
+fi
+exec swaync-client --toggle-panel --skip-wait

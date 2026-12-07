@@ -1,0 +1,44 @@
+// SALAMI · variante A «Canto» — capsula de estado flotante
+// waybar 0.15.0. Se instala en ~/.config/waybar/config
+{
+    "layer": "top",
+    "position": "bottom",
+    "height": 44,
+    "spacing": 0,
+    "modules-center": ["clock", "battery", "custom/notifs", "custom/apps", "custom/panel"],
+
+    "clock": {
+        "format": "{:%H:%M}",
+        "tooltip-format": "{:%A %d de %B de %Y}",
+        "on-click": "/usr/local/bin/salami-panel"
+    },
+    "battery": {
+        "bat": "qcom-battmgr-bat",
+        "interval": 20,
+        "states": { "warning": 25, "critical": 12 },
+        "format": "{capacity} %",
+        "format-charging": "{capacity} % ↯",
+        "format-full": "{capacity} %",
+        "tooltip": false,
+        "on-click": "/usr/local/bin/salami-panel"
+    },
+    "custom/notifs": {
+        "exec": "/usr/local/bin/salami-notifs",
+        "interval": 5,
+        "format": "• {}",
+        "tooltip": false,
+        "hide-empty-text": true,
+        "on-click": "/usr/local/bin/salami-panel"
+    },
+    "custom/apps": {
+        "format": "▦",
+        "tooltip": false,
+        "on-click": "/usr/local/bin/salami-lanzador",
+        "on-click-right": "/usr/local/bin/salami-lanzador"
+    },
+    "custom/panel": {
+        "format": "···",
+        "tooltip": false,
+        "on-click": "/usr/local/bin/salami-panel"
+    }
+}

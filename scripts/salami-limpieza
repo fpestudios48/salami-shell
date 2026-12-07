@@ -1,0 +1,16 @@
+#!/bin/sh
+# salami-limpieza: libera los temporales grandes de la camara en /tmp.
+# /tmp es tmpfs de 512 MB: si se llena, el panel puede colgarse (msm_dpu
+# "preemption timed out", visto el 2026-12-07 con fotos de 37 MB de prueba).
+# Solo borra ficheros con nombre conocido de las herramientas de camara.
+ANTES=$(df -k /tmp 2>/dev/null | awk 'NR==2{print $4}')
+rm -f /tmp/salami-capture.raw /tmp/salami-capture.req \
+      /tmp/live-foto.raw /tmp/foto.raw /tmp/awb-live.raw \
+      /tmp/salami-awb.raw /tmp/salami-awb.bmp \
+      /tmp/pipe.bmp /tmp/full.bmp /tmp/low_pipe.bmp /tmp/low_raw.bmp
+for p in /tmp/p_*.bmp /tmp/q_*.bmp /tmp/m_*.bmp /tmp/ultima*.bmp; do
+    [ -f "$p" ] && rm -f "$p"
+done
+sync
+DESPUES=$(df -k /tmp 2>/dev/null | awk 'NR==2{print $4}')
+echo "tmp libre: ${ANTES:-?} KB -> ${DESPUES:-?} KB"

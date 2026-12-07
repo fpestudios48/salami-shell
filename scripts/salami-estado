@@ -1,0 +1,25 @@
+#!/bin/sh
+# salami-estado: resumen para "probar.sh" (no modifica nada)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+echo "== sesion"
+echo "kernel:   $(uname -r)"
+echo "alpine:   $(cat /etc/alpine-release 2>/dev/null)"
+echo "sway:     $(sway --version 2>/dev/null | head -1)"
+echo "output:   $(swaymsg -t get_outputs 2>/dev/null | grep -m1 '"rect"')"
+echo
+echo "== shell config-only"
+for p in sway waybar swaync wofi foot wvkbd-salami lisgd swayidle wob; do
+    if pidof "$p" >/dev/null 2>&1; then echo "$p: OK"; else echo "$p: ausente"; fi
+done
+echo
+echo "== estado"
+echo "barra/panel: $(pidof waybar >/dev/null 2>&1 && echo si || echo no) / $(pidof swaync >/dev/null 2>&1 && echo si || echo no)"
+echo "rotacion:    $(cat /root/.config/salami/rotacion 2>/dev/null || echo 0)"
+echo "brillo:      $(brightnessctl -d ae94000.dsi.0 get 2>/dev/null)/$(brightnessctl -d ae94000.dsi.0 max 2>/dev/null)"
+INFO=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+echo "volumen:     $INFO"
+P=/sys/class/power_supply/qcom-battmgr-bat
+[ -r "$P/capacity" ] && echo "bateria:     $(cat "$P/capacity")% $(cat "$P/status" 2>/dev/null)"
+echo "wifi:        $(iw dev wlan0 link 2>/dev/null | awk '/SSID:/{print $2; exit}')"
+echo "bt:          $(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')"
+echo "clave root:  $(H=$(awk -F: '\$1=="root"{print \$2}' /etc/shadow 2>/dev/null); [ ${#H} -ge 20 ] && echo si || echo NO)"

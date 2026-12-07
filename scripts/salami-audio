@@ -1,0 +1,44 @@
+#!/bin/sh
+# salami-audio: deja PipeWire con una salida utilizable.
+#
+# El 2026-12-07 el dispositivo ALSA (SM8550-HDK) aparecia en PipeWire pero sin
+# ningun sink: WirePlumber arrancaba antes de que la tarjeta y el codec WCD938x
+# estuvieran listos y se quedaba con el dispositivo sin perfil, sin reintentar.
+# Relanzar WirePlumber siembra el perfil "HiFi" y crea el sink.
+#
+#   salami-audio estado     lista sinks y volumen
+#   salami-audio asegurar   relanza WirePlumber hasta tener sink (arranque)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+LOG=/tmp/salami-audio.log
+
+cuenta_sinks() {
+    wpctl status 2>/dev/null | sed -n "/Sinks:/,/Sources:/p" | grep -c "vol:"
+}
+
+case "$1" in
+    estado)
+        wpctl status 2>/dev/null | sed -n "/Sinks:/,/Sources:/p"
+        ;;
+    asegurar|"")
+        i=0
+        while [ "$i" -lt 4 ]; do
+            if [ "$(cuenta_sinks)" -gt 0 ]; then
+                echo "$(date -Is) sink ok (intento $i)" >>"$LOG"
+                exit 0
+            fi
+            echo "$(date -Is) sin sink, relanzo wireplumber (intento $i)" >>"$LOG"
+            killall wireplumber 2>/dev/null
+            sleep 1
+            setsid wireplumber >>"$LOG" 2>&1 </dev/null &
+            sleep 3
+            i=$((i + 1))
+        done
+        echo "$(date -Is) sin sink tras $i intentos" >>"$LOG"
+        exit 1
+        ;;
+    *)
+        echo "uso: $0 [estado|asegurar]" >&2
+        exit 2
+        ;;
+esac

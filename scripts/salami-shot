@@ -1,0 +1,17 @@
+#!/bin/sh
+# salami-shot: captura de pantalla de la sesion Sway (grim).
+# Uso: salami-shot [salida.png]
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+DIR=${SALAMI_PICTURES_DIR:-/home/Pictures}
+OUT=${1:-$DIR/captura-$(date +%Y%m%d-%H%M%S).png}
+mkdir -p "$(dirname "$OUT")" 2>/dev/null || true
+if grim "$OUT" 2>/dev/null; then
+    printf "%s\n" "$OUT"
+    # Aviso visible: antes la captura se hacia en silencio y parecia que el boton no hacia nada.
+    /usr/local/bin/salami-avisar "Captura" "$(basename "$OUT")" >/dev/null 2>&1
+    exit 0
+fi
+echo "salami-shot: grim fallo" >&2
+/usr/local/bin/salami-avisar "Captura" "Error al guardar" >/dev/null 2>&1
+exit 1

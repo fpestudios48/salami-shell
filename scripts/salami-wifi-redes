@@ -1,0 +1,10 @@
+#!/bin/sh
+# salami-wifi-redes: escribe /run/salami-redes para la pagina WiFi de la UI.
+# Formato: <senal>\t<ssid>\t<seguridad>\t<banda> (una red por linea, mas fuerte primero).
+# Escanea fuera del hilo de la UI: si ya hay un escaneo en marcha, este sale sin hacer nada.
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+exec 9>/run/salami-redes.lock
+flock -w 25 9 || exit 0
+/usr/local/bin/salami-wifi redes > /run/salami-redes.tmp 2>/dev/null
+mv -f /run/salami-redes.tmp /run/salami-redes 2>/dev/null
+exit 0

@@ -1,0 +1,63 @@
+#!/bin/sh
+# salami-fotos-list: carpetas y fotos para la galeria (sin tope de 24).
+# Uso: salami-fotos-list [directorio]
+# Escribe /run/salami-fotos    tipo|ruta|nombre   (tipo D=carpeta, F=foto)
+#         /run/salami-fotos-dir  directorio actual
+#         /run/salami-fotos-estado  dir|padre|total_fotos
+# Los BMP de la camara no los decodifica Qt: se cachean como JPEG en .thumbs.
+DIR=$1
+[ -n "$DIR" ] || DIR=$(cat /run/salami-fotos-dir 2>/dev/null)
+[ -n "$DIR" ] && [ -d "$DIR" ] || DIR=/home/Pictures
+DIR=$(cd "$DIR" 2>/dev/null && pwd) || DIR=/home/Pictures
+printf '%s\n' "$DIR" > /run/salami-fotos-dir
+PADRE=$(dirname "$DIR")
+OUT=/run/salami-fotos
+TMP=/run/salami-fotos.tmp
+THUMBS=/home/Pictures/.thumbs
+mkdir -p "$THUMBS" 2>/dev/null
+: > "$TMP"
+
+# ruta de miniatura JPEG para un BMP (genera en segundo plano si falta)
+miniatura() {
+    f=$1
+    base=$(basename "$f")
+    base=$(echo "$base" | sed 's/\.[^.]*$//')
+    mt=$(stat -c %Y "$f" 2>/dev/null)
+    [ -n "$mt" ] || mt=0
+    t="$THUMBS/$base-$mt.jpg"
+    if [ ! -f "$t" ] && command -v magick >/dev/null 2>&1; then
+        setsid sh -c "magick '$f' -auto-orient -resize 1400x1400 -quality 88 '$t' >/dev/null 2>&1" </dev/null >/dev/null 2>&1 &
+    fi
+    if [ -f "$t" ]; then printf '%s' "$t"; else printf '%s' "$f"; fi
+}
+
+if [ "$DIR" = /home/Pictures ]; then
+    IDIOMA=$(cat /root/.config/salami/idioma 2>/dev/null | tr -d '[:space:]')
+    ETIQUETA="camara (raw)"
+    [ "$IDIOMA" = en ] && ETIQUETA="camera (raw)"
+    [ -d /home/cam ] && printf 'D|%s|%s\n' /home/cam "$ETIQUETA" >> "$TMP"
+    [ -d /run/media/usb ] && printf 'D|%s|USB\n' /run/media/usb >> "$TMP"
+fi
+[ "$PADRE" != "$DIR" ] && printf 'D|%s|..\n' "$PADRE" >> "$TMP"
+for d in "$DIR"/*/; do
+    [ -d "$d" ] || continue
+    d=${d%/}
+    n=0
+    for f in "$d"/*.bmp "$d"/*.png "$d"/*.jpg "$d"/*.jpeg; do
+        [ -f "$f" ] && n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] && printf 'D|%s|%s (%s)\n' "$d" "$(basename "$d")" "$n" >> "$TMP"
+done
+TOTAL=0
+for f in $(ls -t "$DIR"/*.bmp "$DIR"/*.png "$DIR"/*.jpg "$DIR"/*.jpeg 2>/dev/null); do
+    [ -f "$f" ] || continue
+    [ -s "$f" ] || continue
+    case "$f" in
+        *.bmp) printf 'F|%s|%s\n' "$(miniatura "$f")" "$(basename "$f")" >> "$TMP" ;;
+        *) printf 'F|%s|%s\n' "$f" "$(basename "$f")" >> "$TMP" ;;
+    esac
+done
+TOTAL=$(grep -c '^F|' "$TMP" 2>/dev/null)
+[ -n "$TOTAL" ] || TOTAL=0
+printf '%s|%s|%s\n' "$DIR" "$PADRE" "$TOTAL" > /run/salami-fotos-estado
+mv -f "$TMP" "$OUT"

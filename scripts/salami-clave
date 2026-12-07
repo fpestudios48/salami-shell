@@ -1,0 +1,43 @@
+#!/bin/sh
+# salami-clave: clave de bloqueo del movil (contrasena de root; swaylock la valida por PAM).
+# uso: salami-clave estado | poner | quitar
+HASH=""
+
+leer_hash() { HASH=$(awk -F: '$1=="root"{print $2}' /etc/shadow 2>/dev/null); }
+
+estado() {
+    leer_hash
+    if [ -n "$HASH" ] && [ ${#HASH} -ge 20 ]; then echo "definida"; else echo "sin definir"; fi
+}
+
+poner() {
+    echo "Clave de bloqueo del movil (root). No se muestra al escribir."
+    if ! passwd root; then echo "no se pudo cambiar la clave"; exit 1; fi
+    leer_hash
+    if [ ${#HASH} -ge 20 ]; then
+        echo "Bloqueo activado. Se pedira la clave al bloquear (gesto o 5 min de inactividad)."
+        /usr/local/bin/salami-avisar "Bloqueo activado" "La pantalla se bloquea con clave." 2>/dev/null || true
+    else
+        echo "AVISO: la clave no ha quedado definida; el bloqueo sigue desactivado."
+    fi
+    printf 'Pulsa Enter para cerrar. '; read -r _
+}
+
+quitar() {
+    printf 'Quitar la clave deja el movil SIN pantalla de bloqueo. Escribe SI: '
+    read -r R
+    [ "$R" = "SI" ] || { echo "cancelado"; printf 'Pulsa Enter para cerrar. '; read -r _; exit 0; }
+    if passwd -d root; then
+        echo "clave eliminada; el bloqueo queda desactivado"
+    else
+        echo "no se pudo eliminar la clave"
+    fi
+    printf 'Pulsa Enter para cerrar. '; read -r _
+}
+
+case "${1:-estado}" in
+    estado) estado ;;
+    poner) poner ;;
+    quitar) quitar ;;
+    *) echo "uso: $0 estado|poner|quitar" >&2; exit 2 ;;
+esac

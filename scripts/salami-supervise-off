@@ -1,0 +1,4 @@
+#!/bin/sh
+# Desactivado por el prototipo config-only (SALAMI UI 2-dic-2026).
+# desinstalar.sh restaura el supervisor original de la shell QML.
+exit 0

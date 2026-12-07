@@ -1,0 +1,18 @@
+#!/bin/sh
+# salami-avisar: aviso de la shell (OSD propio + historial de notificaciones).
+# Uso: salami-avisar "titulo" "cuerpo"
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+TITULO=${1:-salami}
+CUERPO=${2:-}
+RUN_DIR=${SALAMI_RUN_DIR:-/run}
+NOTIFS="$RUN_DIR/salami-notifs"
+
+# Historial para la pagina de Notificaciones (mas reciente primero, max 20).
+TITULO_L=$(printf '%s' "$TITULO" | tr '|\n' '  ')
+CUERPO_L=$(printf '%s' "$CUERPO" | tr '|\n' '  ')
+TS=$(date +%s)
+{ printf '%s|%s|%s\n' "$TS" "$TITULO_L" "$CUERPO_L"; head -n 19 "$NOTIFS" 2>/dev/null; } > "$NOTIFS.tmp" 2>/dev/null && mv -f "$NOTIFS.tmp" "$NOTIFS"
+
+# OSD de la shell.
+printf '%s|%s|%s' "$TITULO" "$CUERPO" "$(date +%s%N)" > /run/salami-aviso.tmp 2>/dev/null && mv -f /run/salami-aviso.tmp /run/salami-aviso 2>/dev/null

@@ -1,0 +1,105 @@
+#!/bin/sh
+# salami-rotar: rotacion manual segura (no hay acelerometro).
+#
+# La UI es vertical: el uso normal alterna vertical (normal) y vertical invertida.
+# El horizontal NO esta soportado; si la pantalla esta girada, un solo comando la
+# devuelve a vertical (escape), y Shell.qml la corrige sola si alguien la gira.
+#
+#   salami-rotar             desactivado: avisa de que la UI es vertical;
+#                            desde horizontal vuelve a normal en un paso (escape)
+#   salami-rotar invertir    alterna vertical normal <-> vertical invertida (180);
+#                            es lo que usa la fila Rotar de Ajustes
+#   salami-rotar 180         vertical invertida (solo pruebas)
+#   salami-rotar normal      fija vertical normal
+#   salami-rotar forzar      ciclo completo 0/1/2/3 (solo pruebas; el horizontal
+#                            queda marcado como permitido)
+#   salami-rotar aplicar     aplica la guardada al arrancar; nunca arranca en horizontal
+#   salami-rotar estado      imprime estado y sale
+#
+# Antes usaba "transform 0" (Sway lo acepta pero lo ignora): ahora "normal".
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+CONF_DIR=${SALAMI_CONFIG_DIR:-/root/.config/salami}
+R="$CONF_DIR/rotacion"
+PERMISO=/run/salami-horizontal-permitido
+leer_rot() { cat "$R" 2>/dev/null || echo 0; }
+case "$(leer_rot)" in 0|1|2|3) ROT=$(leer_rot) ;; *) ROT=0 ;; esac
+
+# El socket de sway cambia de nombre si la sesion se reinicia: localizarlo ahora.
+S=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.* 2>/dev/null | head -1)
+[ -n "$S" ] && export SWAYSOCK="$S"
+
+case "${1:-}" in
+    estado)
+        case "$ROT" in
+            0) ANG=normal ;; 1) ANG=90 ;; 2) ANG=180 ;; 3) ANG=270 ;;
+        esac
+        ACT=$(swaymsg -t get_outputs 2>/dev/null | sed -n 's/^[[:space:]]*"transform": "\([a-zA-Z0-9]*\)",*$/\1/p' | head -1)
+        echo "guardada=$ROT ($ANG) efectiva=${ACT:-desconocida}"
+        exit 0 ;;
+    normal) NUEVO=0 ;;
+    180) NUEVO=2 ;;
+    invertir)
+        case "$ROT" in
+            2) NUEVO=0 ;;
+            *) NUEVO=2 ;;
+        esac ;;
+    forzar) NUEVO=$(( (ROT + 1) % 4 )) ;;
+    aplicar)
+        case "$ROT" in
+            1|3) NUEVO=0 ;;   # nunca arrancar en horizontal
+            *) NUEVO=$ROT ;;
+        esac ;;
+    "")
+        case "$ROT" in
+            1|3) NUEVO=0 ;;  # escape: de horizontal a vertical en un paso
+            *)
+                # La interfaz es vertical: se desactiva el giro (no atrapar).
+                /usr/local/bin/salami-avisar "Pantalla" "La interfaz es vertical: rotacion horizontal no disponible"
+                exit 0 ;;
+        esac ;;
+esac
+
+case "$NUEVO" in
+    0) ANG=normal ;;
+    1) ANG=90 ;;
+    2) ANG=180 ;;
+    3) ANG=270 ;;
+esac
+mkdir -p "$CONF_DIR" 2>/dev/null
+echo "$NUEVO" > "$R"
+case "$NUEVO" in
+    1|3) : > "$PERMISO" 2>/dev/null ;;
+    *) rm -f "$PERMISO" 2>/dev/null ;;
+esac
+
+# Con el panel en DPMS off el transform se acepta pero no se aplica (#E36):
+# despertar la salida antes de girar y verificar despues (regla #R09).
+swaymsg output DSI-1 dpms on >/dev/null 2>&1
+if ! swaymsg output DSI-1 transform "$ANG" >/dev/null 2>&1; then
+    echo "salami-rotar: no hay sesion sway; rotacion guardada=$NUEVO ($ANG)" >&2
+    exit 3
+fi
+
+# Verificar efecto (regla #R09: no fiarse del codigo de retorno).
+ACT=$(swaymsg -t get_outputs 2>/dev/null | sed -n 's/^[[:space:]]*"transform": "\([a-zA-Z0-9]*\)",*$/\1/p' | head -1)
+if [ -n "$ACT" ] && [ "$ACT" != "$ANG" ]; then
+    echo "salami-rotar: aplicado $ANG pero la salida dice $ACT" >&2
+    exit 4
+fi
+
+if [ "${1:-}" != "aplicar" ]; then
+    if [ "$ANG" = "90" ] || [ "$ANG" = "270" ]; then
+        /usr/local/bin/salami-avisar "Pantalla" "Horizontal no soportado: volviendo a vertical"
+    else
+        case "$NUEVO" in
+            2) /usr/local/bin/salami-avisar "Pantalla" "Pantalla invertida: pulsa Rotar para volver" ;;
+            0) /usr/local/bin/salami-avisar "Pantalla" "Pantalla normal" ;;
+            *) /usr/local/bin/salami-avisar "Pantalla" "Rotacion: $ANG" ;;
+        esac
+    fi
+    pkill -x lisgd 2>/dev/null  # el supervisor lo relanza con la nueva orientacion
+fi
+exit 0

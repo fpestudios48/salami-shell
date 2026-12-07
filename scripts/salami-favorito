@@ -1,0 +1,15 @@
+#!/bin/sh
+# salami-favorito: alterna una app en la lista de favoritos del lanzador.
+# Uso: salami-favorito "Nombre de la app"
+set -eu
+[ "$#" -ge 1 ] || { echo "uso: salami-favorito NOMBRE" >&2; exit 2; }
+F=${SALAMI_FAVORITOS:-/root/.config/salami/favoritos}
+mkdir -p "$(dirname "$F")"
+touch "$F"
+if grep -Fxq "$1" "$F"; then
+    grep -Fxv "$1" "$F" > "$F.tmp" || true
+    mv -f "$F.tmp" "$F"
+else
+    printf '%s\n' "$1" >> "$F"
+fi
+[ -x /usr/local/bin/salami-apps ] && /usr/local/bin/salami-apps >/dev/null 2>&1 || true

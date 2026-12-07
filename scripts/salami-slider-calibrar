@@ -1,0 +1,24 @@
+#!/bin/sh
+# salami-slider-calibrar: calibracion guiada del alert slider.
+# Pide moverlo arriba/medio/abajo durante 20 s, agrupa los valores y escribe
+# /root/.config/salami/slider.conf; el supervisor relanza el daemon con el mapeo.
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+LOG=/run/salami-slider-calib.log
+: > "$LOG"
+# datos limpios de la calibracion (el daemon seguira registrando)
+: > /home/slider.log
+# asegurar daemon vivo (si no, lanzar supervisor)
+if ! pidof salami-slider >/dev/null 2>&1 && ! pgrep -f '^/home/salami-slider' >/dev/null 2>&1; then
+    setsid /usr/local/bin/salami-slider-supervise </dev/null >/dev/null 2>&1 &
+    sleep 2
+fi
+/usr/local/bin/salami-avisar "Alert slider" "Mueve arriba, medio y abajo (20 s)" >/dev/null 2>&1
+sleep 20
+OUT=$(python3 /usr/local/bin/salami-slider-cluster.py --aplicar 2>&1)
+echo "$OUT" > "$LOG"
+case "$OUT" in
+    *escrito*) /usr/local/bin/salami-avisar "Alert slider" "Calibrado; prueba las 3 posiciones" >/dev/null 2>&1 ;;
+    *)         /usr/local/bin/salami-avisar "Alert slider" "Sin datos; repite moviendo mas despacio" >/dev/null 2>&1 ;;
+esac
+exit 0

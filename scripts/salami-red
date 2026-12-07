@@ -1,0 +1,46 @@
+#!/bin/sh
+# salami-red: selector WiFi de respaldo por terminal (wofi).
+# La interfaz usa la pagina nativa Ajustes > WiFi (WiFi.qml); esto queda para
+# consolas/SSH. Dos arreglos sobre la version que usaba la UI:
+#   - wofi 1.5.3 NO admite porcentajes en --width/--height ("92%" -> 92 px, la
+#     ventana salia diminuta en la esquina); ahora se pasan pixeles calculados
+#     desde el tamano logico del output de sway.
+#   - instancia unica con flock sobre un fd abierto (sin locks viejos que se
+#     quedaban tras un cierre abrupto y apilaban ventanas).
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+LOCK=/tmp/salami-red.lock
+exec 9>"$LOCK" || exit 0
+if ! flock -n 9; then
+    echo "ya hay un selector WiFi abierto" >&2
+    exit 0
+fi
+
+# Tamano logico del output (432x964 en el OnePlus 11 con escala 2.5).
+TAMANO=$(swaymsg -t get_outputs 2>/dev/null | awk '
+    /"width":/  { w = $2; gsub(/,/, "", w) }
+    /"height":/ { h = $2; gsub(/,/, "", h); exit }
+    END { if (w == "") w = 432; if (h == "") h = 964; print w, h }')
+ANCHO=${TAMANO% *}
+ALTO=${TAMANO#* }
+[ -n "$ANCHO" ] || ANCHO=432
+[ -n "$ALTO" ] || ALTO=964
+W=$((ANCHO * 92 / 100))
+H=$((ALTO * 70 / 100))
+
+REDES=$(/usr/local/bin/salami-wifi scan 2>/dev/null | sort -u)
+if [ -z "$REDES" ]; then
+    /usr/local/bin/salami-avisar "WiFi" "No se ven redes; comprueba que wlan0 este arriba."
+    exit 1
+fi
+SEL=$(printf '%s\n' "$REDES" | wofi --dmenu --insensitive --normal-window --width "$W" --height "$H" --prompt "Red WiFi" --style /root/.config/wofi/style.css)
+[ -n "$SEL" ] || exit 0
+CLAVE=$(printf '' | wofi --dmenu --password --normal-window --width "$W" --height $((ALTO * 32 / 100)) --prompt "Clave de $SEL" --style /root/.config/wofi/style.css)
+[ -n "$CLAVE" ] || exit 0
+ESTADO=$(printf '%s\n' "$CLAVE" | /usr/local/bin/salami-wifi connect "$SEL" 2>&1)
+case "$ESTADO" in
+    *"ssid="*) /usr/local/bin/salami-avisar "WiFi" "Conectado a $SEL";;
+    *) /usr/local/bin/salami-avisar "WiFi" "No se pudo conectar a $SEL: $ESTADO";;
+esac
+printf '%s\n' "$ESTADO"

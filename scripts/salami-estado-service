@@ -1,0 +1,9 @@
+#!/bin/sh
+# salami-estado-service: escribe estado del panel en /run/salami-estado sin bloquear la UI.
+exec 9>/run/salami-estado-service.lock
+if ! flock -n 9; then exit 0; fi
+while :; do
+    /usr/local/bin/salami-panel-estado > /run/salami-estado.tmp 2>/dev/null
+    mv -f /run/salami-estado.tmp /run/salami-estado 2>/dev/null
+    sleep 2
+done

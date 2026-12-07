@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic salami phone clock sync
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=5min
+Unit=salami-timesync.service
+
+[Install]
+WantedBy=timers.target

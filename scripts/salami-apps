@@ -1,0 +1,51 @@
+#!/bin/sh
+# salami-apps: genera /run/salami-apps con acciones utiles y apps .desktop reales.
+# Los favoritos (/root/.config/salami/favoritos, un nombre por linea) salen primero.
+OUT=${SALAMI_APPS_OUT:-/run/salami-apps}; TMP="$OUT.tmp"; APPS="$OUT.apps"
+FAV=${SALAMI_FAVORITOS:-/root/.config/salami/favoritos}
+DESK=${SALAMI_DESKTOP_DIR:-/usr/share/applications}
+: > "$TMP"; : > "$APPS"
+printf "A|Ajustes|A|/usr/local/bin/salami-ui ajustes\n" >> "$TMP"
+printf "A|Camara|C|/usr/local/bin/salami-ui camara\n" >> "$TMP"
+printf "A|Terminal|T|/usr/local/bin/salami-terminal\n" >> "$TMP"
+printf "A|Ventanas|V|/usr/local/bin/salami-ventanas\n" >> "$TMP"
+printf "A|Panel|P|/usr/local/bin/salami-panel\n" >> "$TMP"
+printf "A|Teclado|T|/usr/local/bin/salami-teclado\n" >> "$TMP"
+printf "A|Rotar|R|/usr/local/bin/salami-rotar invertir\n" >> "$TMP"
+
+for f in "$DESK"/*.desktop; do
+    [ -f "$f" ] || continue
+    grep -q "^NoDisplay=true" "$f" && continue
+    grep -q "^Type=Application" "$f" || continue
+    n=$(grep -m1 "^Name=" "$f" | cut -d= -f2-); e=$(grep -m1 "^Exec=" "$f" | cut -d= -f2-)
+    case "$n" in *"Foot Server"*|*"Foot Client"*|*"About Xfce"*|*"Desktop Preferences"*|*"Preferred Applications"*) continue ;; esac
+    [ -n "$n" ] && [ -n "$e" ] || continue
+    e=$(printf "%s" "$e" | sed -E "s/ *%[fFuUdDnNickvm]//g")
+    g=$(printf "%s" "$n" | cut -c1 | tr "[:lower:]" "[:upper:]")
+    if [ "$n" = "Web" ]; then printf "A|Web|W|/usr/local/bin/salami-navegador\n" >> "$APPS"; else printf "A|%s|%s|gtk-launch %s\n" "$n" "$g" "$(basename "$f")" >> "$APPS"; fi
+done
+
+# Favoritos primero (en el orden del fichero), luego el resto sin duplicar.
+if [ -s "$FAV" ] && command -v python3 >/dev/null 2>&1; then
+    python3 - "$APPS" "$FAV" >> "$TMP" <<'PY'
+import sys
+apps = [l.rstrip("\n") for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.strip()]
+favs = [l.strip() for l in open(sys.argv[2], encoding="utf-8", errors="replace") if l.strip()]
+by_name = {}
+for a in apps:
+    p = a.split("|")
+    if len(p) >= 2:
+        by_name.setdefault(p[1], a)
+seen = set()
+for name in favs:
+    if name in by_name and name not in seen:
+        print("F" + by_name[name][1:]); seen.add(name)
+for a in apps:
+    p = a.split("|")
+    if len(p) >= 2 and p[1] not in seen:
+        print(a); seen.add(p[1])
+PY
+else
+    cat "$APPS" >> "$TMP"
+fi
+mv -f "$TMP" "$OUT"

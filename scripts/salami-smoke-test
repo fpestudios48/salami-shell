@@ -1,0 +1,33 @@
+#!/bin/sh
+# salami-smoke-test: comprobaciones basicas de la shell y servicios del movil.
+# Lo que no depende de la red (wifi/internet) se informa, no falla el test.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+ok=0; fail=0
+check() { name=$1; shift; if "$@" >/dev/null 2>&1; then echo "PASS $name"; ok=$((ok+1)); else echo "FAIL $name"; fail=$((fail+1)); fi; }
+info() { name=$1; shift; if "$@" >/dev/null 2>&1; then echo "SI   $name"; else echo "NO   $name"; fi; }
+
+check waybar pidof waybar
+check lisgd pidof lisgd
+check wvkbd pidof wvkbd-salami
+check supervisor pgrep -f salami-supervise
+check estado test -s /run/salami-estado
+check estado-service pgrep -f salami-estado-service
+check daemon test -S "$XDG_RUNTIME_DIR/salami-ui"
+check qml test -f /usr/local/share/salami/ui/Panel.qml
+check galeria test -f /usr/local/share/salami/ui/Galeria.qml
+check snapshot test -x /usr/local/bin/salami-snapshot
+check fotos test -d /home/Pictures
+check teclado-script test -x /usr/local/bin/salami-teclado
+check slider-supervisor pgrep -f salami-slider-supervise
+check slider-daemon pgrep -f '^/home/salami-slider'
+check slider-estado test -s /run/salami-slider-state
+check tema test -s /run/salami-tema-estado
+check notificaciones test -f /usr/local/share/salami/ui/Eventos.qml
+check avisar test -x /usr/local/bin/salami-avisar
+check captura test -x /usr/local/bin/salami-shot
+
+info wifi test -e /sys/class/net/wlan0
+info camara test -e /dev/media0
+info internet ping -c1 -W2 1.1.1.1
+echo "RESULT ok=$ok fail=$fail"
+[ "$fail" = 0 ]

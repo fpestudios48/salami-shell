@@ -1,0 +1,17 @@
+#!/bin/sh
+# salami-slider-accion: acciones del alert slider (0=arriba, 1=medio, 2=abajo).
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+DND=""
+if command -v swaync-client >/dev/null 2>&1; then DND=swaync-client; fi
+case "$1" in
+  0) [ -n "$DND" ] && timeout 2 $DND -dn >/dev/null 2>&1
+     /usr/local/bin/salami-avisar "Alert slider" "Silencio" >/dev/null 2>&1 ;
+     echo silencio > /run/salami-slider-modo ;;
+  1) [ -n "$DND" ] && timeout 2 $DND -df >/dev/null 2>&1
+     /usr/local/bin/salami-vibra 120 >/dev/null 2>&1
+     /usr/local/bin/salami-avisar "Alert slider" "Vibración" >/dev/null 2>&1 ;
+     echo vibracion > /run/salami-slider-modo ;;
+  2) [ -n "$DND" ] && timeout 2 $DND -df >/dev/null 2>&1
+     /usr/local/bin/salami-avisar "Alert slider" "Sonido" >/dev/null 2>&1 ;
+     echo sonido > /run/salami-slider-modo ;;
+esac

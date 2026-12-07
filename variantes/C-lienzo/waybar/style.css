@@ -1,0 +1,22 @@
+/* SALAMI · variante C «Lienzo» — pulso inferior (waybar 0.15 / GTK3)
+ * Sin barra: solo una linea de 3 px, 56 px de ancho, en el borde inferior.
+ * Tocar el pulso abre el panel; los gestos de esquina abren inicio/panel. */
+* {
+    font-family: "Noto Sans";
+    font-size: 13px;
+    background: transparent;
+    border: none;
+}
+
+window#waybar {
+    background: transparent;
+}
+
+#custom-pulso {
+    min-width: 56px;
+    min-height: 3px;
+    padding: 0;
+    margin: 0;
+    border-radius: 2px;
+    background: #9bb8ff;
+}

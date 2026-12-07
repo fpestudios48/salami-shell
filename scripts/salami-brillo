@@ -1,0 +1,62 @@
+#!/bin/sh
+# salami-brillo: brillo del panel + OSD (wob)
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+# Uso: salami-brillo +10 | -10 | 40 | guardar | restaurar | ahora
+D=ae94000.dsi.0
+RUN_DIR=${SALAMI_RUN_DIR:-/run}
+get() { brightnessctl -d "$D" get 2>/dev/null; }
+max() { brightnessctl -d "$D" max 2>/dev/null; }
+
+case "${1:-}" in
+    estado)
+        A=$(get); M=$(max)
+        if [ -n "$A" ] && [ -n "$M" ] && [ "$M" -gt 0 ]; then echo $(( A * 100 / M )); else echo 0; fi
+        exit 0 ;;
+    guardar)
+        # No guardar nunca un brillo ya atenuado: si el guardado ocurre durante el
+        # apagado por inactividad, "restaurar" deja la pantalla casi negra y parece
+        # que el movil no enciende. Minimo recordado: 25 %.
+        GA=$(get); GM=$(max)
+        if [ -n "$GA" ] && [ -n "$GM" ] && [ "$GM" -gt 0 ]; then
+            GMIN=$(( GM * 25 / 100 ))
+            [ "$GA" -lt "$GMIN" ] && GA=$GMIN
+            echo "$GA" > "$RUN_DIR/salami-brillo.ant" 2>/dev/null
+        fi
+        exit 0 ;;
+    restaurar)
+        RM=$(max); [ -n "$RM" ] && [ "$RM" -gt 0 ] || RM=2047
+        RMIN=$(( RM * 25 / 100 ))
+        RV=$(cat "$RUN_DIR/salami-brillo.ant" 2>/dev/null)
+        case "$RV" in ''|*[!0-9]*) RV=$(( RM * 60 / 100 )) ;; esac
+        [ "$RV" -lt "$RMIN" ] && RV=$RMIN
+        brightnessctl -d "$D" set "$RV" >/dev/null 2>&1
+        exit 0 ;;
+    ahora)
+        get; exit 0 ;;
+esac
+
+ACT=$(get); MAX=$(max)
+[ -n "$ACT" ] || ACT=1024
+[ -n "$MAX" ] && [ "$MAX" -gt 0 ] || MAX=2047
+N="${1:-+10}"
+case "$N" in
+    +*) NV=$(( ACT + MAX * ${N#+} / 100 )) ;;
+    -*) NV=$(( ACT - MAX * ${N#-} / 100 )) ;;
+    *)  NV=$(( MAX * N / 100 )) ;;
+esac
+# suelo del 5 %: por debajo la pantalla parece apagada aunque este encendida
+NMIN=$(( MAX * 5 / 100 ))
+[ "$NV" -lt "$NMIN" ] && NV=$NMIN
+[ "$NV" -gt "$MAX" ] && NV=$MAX
+brightnessctl -d "$D" set "$NV" >/dev/null 2>&1
+# Solo escribir en el FIFO si wob esta vivo y con timeout: abrir un FIFO sin
+# lector (o con el lector muerto) bloquea el script para siempre.
+if [ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1; then
+    timeout 1 sh -c "printf '%s\\n' \"$(( NV * 100 / MAX ))\" > '$RUN_DIR/wob'" 2>/dev/null
+fi
+PER=$(( NV * 100 / MAX ))
+/usr/local/bin/salami-avisar "Brillo" "$PER %" >/dev/null 2>&1
+exit 0

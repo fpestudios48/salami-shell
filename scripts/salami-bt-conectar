@@ -1,0 +1,23 @@
+#!/bin/sh
+# salami-bt-conectar: empareja, confia y conecta un dispositivo por MAC.
+#   salami-bt-conectar AA:BB:CC:DD:EE:FF
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+MAC=${1:-}
+[ -n "$MAC" ] || { echo "falta la MAC" >&2; exit 2; }
+aviso() { [ -x /usr/local/bin/salami-avisar ] && /usr/local/bin/salami-avisar "Bluetooth" "$1" >/dev/null 2>&1 || true; }
+case "$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')" in
+    yes) ;;
+    *) bluetoothctl power on >/dev/null 2>&1; sleep 1 ;;
+esac
+bluetoothctl pair "$MAC" >/dev/null 2>&1
+bluetoothctl trust "$MAC" >/dev/null 2>&1
+bluetoothctl connect "$MAC" >/dev/null 2>&1
+sleep 2
+if bluetoothctl info "$MAC" 2>/dev/null | grep -q "Connected: yes"; then
+    aviso "Conectado"
+    echo "conectado $MAC"
+else
+    aviso "No se pudo conectar"
+    echo "sin conexion $MAC"
+    exit 1
+fi

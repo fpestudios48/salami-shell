@@ -1,0 +1,40 @@
+#!/bin/sh
+# salami-kb-supervise: mantiene vivo wvkbd con el tema del prototipo
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+# Reemplaza al supervisor original (que lanzaba "wvkbd-mobintl" a secas).
+# --auto: aparece y desaparece al enfocar campos de texto (input-method-v2).
+pidfile=/run/salami-kb-supervise.pid
+if [ -s "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+    exit 0
+fi
+echo $$ > "$pidfile"
+trap 'rm -f "$pidfile"' EXIT
+while true; do
+    if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+        WAYLAND_DISPLAY=$(ls /run/user/0/wayland-[0-9]* 2>/dev/null | head -1 | xargs -r basename)
+        [ -n "$WAYLAND_DISPLAY" ] && export WAYLAND_DISPLAY
+    fi
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        KB_BG=${KB_BG:-0d1512}
+        KB_FG=${KB_FG:-16211d}
+        KB_FG_SP=${KB_FG_SP:-1e2b25}
+        KB_PRESS=${KB_PRESS:-24342c}
+        KB_PRESS_SP=${KB_PRESS_SP:-2f4438}
+        KB_SWIPE=${KB_SWIPE:-2a3b32}
+        KB_SWIPE_SP=${KB_SWIPE_SP:-3a4f43}
+        KB_TEXT=${KB_TEXT:-f2fbf6}
+        KB_TEXT_SP=${KB_TEXT_SP:-a2a2ad}
+        [ -f /root/.config/salami/teclado.conf ] && . /root/.config/salami/teclado.conf
+        [ -s /run/salami-tema ] && KB_TEXT_SP=$(cat /run/salami-tema)
+        if [ -x /usr/local/bin/wvkbd-salami ]; then WVKBD=/usr/local/bin/wvkbd-salami; else WVKBD=wvkbd-mobintl; fi
+        "$WVKBD" --hidden -H 272 -L 220 -R 16 --fn "Noto Sans 15" \
+            --bg "$KB_BG" --fg "$KB_FG" --fg-sp "$KB_FG_SP" \
+            --press "$KB_PRESS" --press-sp "$KB_PRESS_SP" \
+            --swipe "$KB_SWIPE" --swipe-sp "$KB_SWIPE_SP" \
+            --text "$KB_TEXT" --text-sp "$KB_TEXT_SP"
+    fi
+    sleep 2
+done

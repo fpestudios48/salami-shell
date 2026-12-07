@@ -1,0 +1,10 @@
+#!/bin/sh
+# salami-inicio: vuelve al inicio (cuadricula de apps) y cierra capas
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+pkill -USR1 wvkbd-salami 2>/dev/null
+swaync-client --close-panel --skip-wait >/dev/null 2>&1
+pkill -x wofi 2>/dev/null
+exec /usr/local/bin/salami-lanzador

@@ -1,0 +1,69 @@
+#!/bin/sh
+# salami-gestos: lanza lisgd con el mapa de /root/.config/salami/lisgd.conf
+#
+# lisgd 0.4.0 usa libinput, que entrega las coordenadas del touchscreen en
+# unidades del dispositivo (este panel: 5759x12863), no en px logicos. Hay que
+# pasarle -w/-h con esas unidades; si no, detesta las detecciones. Ademas los
+# bordes fijos de 50 unidades del lisgd de fabrica son ~1 px fisico: se usa el
+# /usr/local/bin/lisgd parcheado, que calcula los bordes como 8%/5% de la
+# pantalla (ver proyecto-salami/GESTOS-2026-12-04.md).
+#
+# El dispositivo tactil se localiza por by-path (el numero eventN cambia entre
+# arranques; el 2026-12-04 lisgd estaba escuchando pmic_resin en vez del panel).
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+CONF=/root/.config/salami/lisgd.conf
+ROT=$(cat /root/.config/salami/rotacion 2>/dev/null || echo 0)
+case "$ROT" in 0|1|2|3) ;; *) ROT=0 ;; esac
+ORI="${SALAMI_GESTOS_ORIENTACION:-$ROT}"
+
+# --- dispositivo tactil (estable entre arranques) ---
+DEV="${SALAMI_TOUCH_DEV:-}"
+if [ -z "$DEV" ] || [ ! -e "$DEV" ]; then
+    for cand in /dev/input/by-path/platform-a90000.i2c-event /dev/input/by-path/*touch*; do
+        [ -e "$cand" ] && DEV=$cand && break
+    done
+fi
+if [ -z "$DEV" ] || [ ! -e "$DEV" ]; then
+    for ev in /sys/class/input/event*; do
+        case "$(cat "$ev/device/name" 2>/dev/null)" in
+            *ouchscreen*|*ouch*) DEV=/dev/input/$(basename "$ev"); break ;;
+        esac
+    done
+fi
+[ -n "$DEV" ] || { echo "salami-gestos: no encuentro touchscreen" >&2; exit 1; }
+
+# Unidades de libinput para este panel (ABS_MT_POSITION max); override por env.
+WIDTH="${SALAMI_GESTOS_W:-5759}"
+HEIGHT="${SALAMI_GESTOS_H:-12863}"
+THRESH="${SALAMI_GESTOS_T:-220}"
+MARGEN="${SALAMI_GESTOS_M:-1400}"
+
+LISGD="${SALAMI_LISGD:-}"
+if [ -z "$LISGD" ] || [ ! -x "$LISGD" ]; then
+    if [ -x /usr/local/bin/lisgd ]; then LISGD=/usr/local/bin/lisgd; else LISGD=$(command -v lisgd); fi
+fi
+[ -n "$LISGD" ] || { echo "salami-gestos: falta lisgd" >&2; exit 1; }
+
+[ -r "$CONF" ] || { echo "salami-gestos: falta $CONF" >&2; exit 1; }
+pkill -x lisgd 2>/dev/null
+sleep 0.2
+
+DEBUG="${SALAMI_GESTOS_DEBUG:-0}"
+[ -e /run/salami-gestos-debug ] && DEBUG=1
+set -- -d "$DEV" -w "$WIDTH" -h "$HEIGHT" -t "$THRESH" -m "$MARGEN" -o "$ORI" -r 20
+[ "$DEBUG" = "1" ] && set -- "$@" -v
+while IFS= read -r linea; do
+    case "$linea" in
+        '') continue ;;
+        '#'*) continue ;;
+    esac
+    set -- "$@" -g "$linea"
+done < "$CONF"
+
+if [ "$DEBUG" = "1" ]; then
+    echo "[$(date -Is)] $LISGD $*" >> /tmp/lisgd.log
+    exec "$LISGD" "$@" >> /tmp/lisgd.log 2>&1
+fi
+exec "$LISGD" "$@"

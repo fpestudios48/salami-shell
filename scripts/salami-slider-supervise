@@ -1,0 +1,24 @@
+#!/bin/sh
+# salami-slider-supervise: mantiene vivo el daemon del alert slider.
+# El binario se compila desde proyecto-salami/bin/sensores/salami-slider.c
+# (copia en assets/sensores/salami-slider.c) y se instala en /home/salami-slider.
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+exec >>/tmp/salami-slider-supervise.log 2>&1
+# Singleton: si ya hay un supervisor (otra sesion, arranque doble), este sale.
+LOCK=/run/salami-slider-supervise.lock
+exec 9>"$LOCK"
+if ! flock -n 9; then
+    echo "[$(date -Is)] ya hay un supervisor; salgo"
+    exit 0
+fi
+echo "[$(date -Is)] supervise arranca"
+while true; do
+    if [ -x /home/salami-slider ]; then
+        /home/salami-slider 0
+        echo "[$(date -Is)] daemon termino, relanzo en 2 s"
+    else
+        echo "[$(date -Is)] falta /home/salami-slider; espero"
+    fi
+    sleep 2
+done

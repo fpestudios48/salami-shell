@@ -1,0 +1,68 @@
+#!/bin/sh
+# salami-tema: color de acento y fondo de la shell.
+#   salami-tema                      estado (color= / fondo=)
+#   salami-tema color turquesa|rojo|fucsia
+#   salami-tema fondo turquesa|rojo|fucsia
+# El acento va a /run/salami-tema (lo lee Shell.qml y el supervisor del teclado);
+# el fondo se cambia con el symlink fondo-ui.png y un tick para que QML recargue.
+CONF=/root/.config/salami/tema
+DIR=/usr/local/share/salami/fondos
+BASE=/usr/local/share/salami/fondo-ui.png
+
+leer() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+hex() { case "$1" in turquesa) echo 7fe6c0 ;; rojo) echo ff8a8a ;; fucsia) echo e9a6ff ;; *) return 1 ;; esac; }
+
+aplicar() {
+    C=$1
+    F=$2
+    mkdir -p /root/.config/salami
+    printf 'color=%s\nfondo=%s\n' "$C" "$F" > "$CONF"
+    printf '%s' "$(hex "$C")" > /run/salami-tema
+    if [ -f "$DIR/fondo-$F.png" ]; then
+        ln -sf "$DIR/fondo-$F.png" "$BASE"
+        # Tick para que QML recargue la imagen: las paginas usan
+        # fondo-ui.png?<tick> y asi no dependen de symlinks versionados.
+        TICK=$(date +%s%N)
+        printf '%s' "$TICK" > /run/salami-fondo-tick
+        # Escritorio: sway pinta el mismo wallpaper (no lleva la version "?tick",
+        # asi que se le pasa la ruta del tema para que recargue de verdad).
+        if [ -n "${SWAYSOCK:-}" ] && command -v swaymsg >/dev/null 2>&1; then
+            swaymsg output DSI-1 bg "$DIR/fondo-$F.png" fill >/dev/null 2>&1 || true
+        fi
+    fi
+    printf 'color=%s\nfondo=%s\n' "$C" "$F" > /run/salami-tema-estado
+    # Notificaciones: regenera el estilo de swaync con el acento y lo recarga.
+    TPL=/usr/local/share/salami/swaync-style.css.in
+    if [ -f "$TPL" ] && [ -d /root/.config/swaync ]; then
+        sed "s/@ACCENT@/#$(hex "$C")/g" "$TPL" > /root/.config/swaync/style.css.tmp 2>/dev/null && mv -f /root/.config/swaync/style.css.tmp /root/.config/swaync/style.css
+        command -v swaync-client >/dev/null 2>&1 && timeout 2 swaync-client -rs >/dev/null 2>&1 || true
+    fi
+    pkill -x wvkbd-mobintl 2>/dev/null || true
+}
+
+case "$1" in
+    ''|estado)
+        printf 'color=%s\nfondo=%s\n' "$(leer color || echo turquesa)" "$(leer fondo || echo turquesa)" | tee /run/salami-tema-estado
+        ;;
+    color|fondo)
+        [ -n "$2" ] || { echo "uso: $0 color|fondo turquesa|rojo|fucsia" >&2; exit 2; }
+        hex "$2" >/dev/null || { echo "color no valido: $2" >&2; exit 2; }
+        C=$(leer color)
+        F=$(leer fondo)
+        # El color y el fondo van juntos: elegir tono recolorea tambien el wallpaper.
+        if [ "$1" = color ]; then C=$2; F=$2; fi
+        [ "$1" = fondo ] && F=$2
+        [ -n "$C" ] || C=turquesa
+        [ -n "$F" ] || F=turquesa
+        aplicar "$C" "$F"
+        echo "color=$C fondo=$F"
+        ;;
+    aplicar)
+        C=$(leer color)
+        F=$(leer fondo)
+        [ -n "$C" ] || C=turquesa
+        [ -n "$F" ] || F=turquesa
+        aplicar "$C" "$F"
+        ;;
+    *) echo "uso: $0 [estado|color|fondo] [turquesa|rojo|fucsia]" >&2; exit 2 ;;
+esac

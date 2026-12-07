@@ -1,0 +1,39 @@
+--- /tmp/lisgd-orig/lisgd-0.4.0/lisgd.c	2023-10-15 22:06:34.000000000 +0200
++++ /tmp/lisgd-0.4.0/lisgd.c	2026-12-04 05:23:57.178413134 +0100
+@@ -178,22 +178,28 @@
+ gesturecalculateedge(double x0, double y0, double x1, double y1) {
+ 		Edge horizontal = EdgeNone;
+ 		Edge vertical = EdgeNone;
+-		if (x0 <= edgesizeleft * edgessizecaling) {
++		/* PARCHE SALAMI: en un movil los 50 unidades fijas de lisgd son ~1 px
++		 * fisico (o mm segun libinput). Los bordes se calculan como fraccion de
++		 * la geometria pasada con -w/-h, que debe estar en las MISMAS unidades
++		 * que libinput (ver touch-probe). 8% ancho, 5% alto. */
++		double ew = screenwidth * 0.08;
++		double eh = screenheight * 0.05;
++		if (x0 <= ew) {
+ 			horizontal = EdgeLeft;
+-		} else if (x0 >= screenwidth - edgesizeright * edgessizecaling) {
++		} else if (x0 >= screenwidth - ew) {
+ 			horizontal = EdgeRight;
+-		} else if (x1 <= edgesizeleft * edgessizecaling) {
++		} else if (x1 <= ew) {
+ 			horizontal = EdgeLeft;
+-		} else if (x1 >= screenwidth - edgesizeright * edgessizecaling) {
++		} else if (x1 >= screenwidth - ew) {
+ 			horizontal = EdgeRight;
+ 		}
+-		if (y0 <= edgesizetop * edgessizecaling) {
++		if (y0 <= eh) {
+ 			vertical = EdgeTop;
+-		} else if (y0 >= screenheight - edgesizebottom * edgessizecaling) {
++		} else if (y0 >= screenheight - eh) {
+ 			vertical = EdgeBottom;
+-		} else if (y1 <= edgesizetop * edgessizecaling) {
++		} else if (y1 <= eh) {
+ 			vertical = EdgeTop;
+-		} else if (y1 >= screenheight - edgesizebottom * edgessizecaling) {
++		} else if (y1 >= screenheight - eh) {
+ 			vertical = EdgeBottom;
+ 		}
+ 		if (horizontal == EdgeLeft && vertical == EdgeTop) {

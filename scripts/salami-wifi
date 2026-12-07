@@ -1,0 +1,175 @@
+#!/bin/sh
+# salami-wifi: WiFi nativo (ath12k) sin NetworkManager.
+# uso: salami-wifi scan | redes | connect <ssid> [abierta] | connect-open <ssid>
+#                      | disconnect | status | autostart | off
+# La clave no se guarda en claro: se convierte a PSK (PBKDF2-SHA1) al conectar.
+# Repetir un SSID SUSTITUYE su bloque: una clave mal escrita no se queda pegada.
+CONF=/root/.config/wpa_supplicant.conf
+IF=wlan0
+LOG=/tmp/salami-wifi.log
+
+subir() { ip link set "$IF" up 2>/dev/null; }
+
+scan() {
+    subir
+    timeout 30 iw dev "$IF" scan 2>/dev/null |
+        awk '/^[ \t]*SSID:/ { sub(/^[ \t]*SSID:[ \t]*/, ""); if ($0 != "") print }' |
+        awk '!visto[$0]++'
+}
+
+# Lista para la UI: <senal>\t<ssid>\t<seguridad>\t<banda>, la mas fuerte por SSID.
+# Seguridad: abierta | wpa | wpa2 | wpa3 | wpa2/wpa3.
+redes() {
+    subir
+    timeout 30 iw dev "$IF" scan 2>/dev/null | awk '
+        function emitir(   seg, banda) {
+            if (ssid == "") return
+            seg = (rsn ? (sae ? (psk ? "wpa2/wpa3" : "wpa3") : "wpa2") : (wpa ? "wpa" : "abierta"))
+            banda = "2,4 GHz"
+            if (freq >= 4900 && freq < 5925) banda = "5 GHz"
+            else if (freq >= 5925) banda = "6 GHz"
+            gsub(/\t/, " ", ssid)
+            if (!(ssid in mejor) || sig > mejor[ssid]) {
+                mejor[ssid] = sig
+                linea[ssid] = sig "\t" ssid "\t" seg "\t" banda
+            }
+        }
+        /^BSS / { emitir(); ssid = ""; sig = -100; freq = 0; rsn = 0; wpa = 0; sae = 0; psk = 0; next }
+        /^[ \t]*signal:/ { sig = $2 + 0 }
+        /^[ \t]*freq:/   { freq = $2 + 0 }
+        /^[ \t]*SSID:/   { sub(/^[ \t]*SSID:[ \t]*/, ""); ssid = $0 }
+        /^[ \t]*RSN:/    { rsn = 1 }
+        /^[ \t]*WPA:/    { wpa = 1 }
+        /^[ \t]*Authentication suites:/ { if ($0 ~ /SAE/) sae = 1; if ($0 ~ /PSK/) psk = 1 }
+        END { emitir(); for (s in linea) print linea[s] }
+    ' | sort -t"$(printf '\t')" -k1,1nr
+}
+
+estado() {
+    ENLACE=$(iw dev "$IF" link 2>/dev/null)
+    case "$ENLACE" in
+        *"Connected to"*)
+            SSID=$(printf '%s\n' "$ENLACE" | awk -F': ' '/SSID:/{print $2; exit}')
+            SIG=$(printf '%s\n' "$ENLACE" | awk '/signal:/{print $2}')
+            DIR=$(ip -4 -o addr show "$IF" 2>/dev/null | awk '{print $4}')
+            # Una clave por linea: el SSID puede llevar espacios.
+            echo "ssid=${SSID}"
+            echo "signal=${SIG}"
+            echo "ip=${DIR:-sin-ip}"
+            ;;
+        *) echo "desconectado" ;;
+    esac
+}
+
+escribir_conf() {
+    mkdir -p /root/.config && chmod 700 /root/.config
+    [ -f "$CONF" ] || printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=1\n\n' > "$CONF"
+}
+
+# Quita el bloque network={} del SSID indicado (para reescribirlo con la clave nueva).
+quitar_red() {
+    [ -f "$CONF" ] || return 0
+    SSID="$1" awk '
+        function volcar() {
+            if (buf != "" && index(buf, "ssid=\"" ENVIRON["SSID"] "\"") == 0) printf "%s", buf
+            buf = ""
+        }
+        /^[ \t]*network=\{/ { volcar(); dentro = 1 }
+        dentro { buf = buf $0 ORS; if ($0 ~ /^\}/) { dentro = 0; volcar() } next }
+        { print }
+    ' "$CONF" > "$CONF.tmp" && mv "$CONF.tmp" "$CONF"
+}
+
+# $1 = SSID; $2 = "abierta" para redes sin clave.
+conectar() {
+    SSID=${1:-}
+    ABIERTA=${2:-}
+    [ -n "$SSID" ] || { echo "uso: salami-wifi connect <ssid>" >&2; exit 2; }
+    case "$SSID" in *'"'*|*'\\'*) echo "SSID no soportado" >&2; exit 2 ;; esac
+    PSK=""
+    if [ "$ABIERTA" != "abierta" ]; then
+        printf 'Clave de %s: ' "$SSID" >&2
+        stty -echo 2>/dev/null || true
+        IFS= read -r CLAVE
+        stty echo 2>/dev/null || true
+        printf '\n' >&2
+        [ -n "$CLAVE" ] || { echo "clave vacia" >&2; exit 2; }
+        PSK=$(printf '%s' "$CLAVE" | python3 -c 'import hashlib,sys
+pw=sys.stdin.buffer.read()
+ssid=sys.argv[1].encode()
+print(hashlib.pbkdf2_hmac("sha1",pw,ssid,4096,32).hex())' "$SSID") || { echo "no puedo calcular la PSK" >&2; exit 3; }
+    fi
+    escribir_conf
+    quitar_red "$SSID"
+    if [ "$ABIERTA" = "abierta" ]; then
+        printf 'network={\n\tssid="%s"\n\tkey_mgmt=NONE\n}\n\n' "$SSID" >> "$CONF"
+    else
+        printf 'network={\n\tssid="%s"\n\tpsk=%s\n}\n\n' "$SSID" "$PSK" >> "$CONF"
+    fi
+    chmod 600 "$CONF"
+    subir
+    killall wpa_supplicant 2>/dev/null
+    sleep 1
+    : > "$LOG"
+    wpa_supplicant -B -i "$IF" -c "$CONF" -D nl80211 >>"$LOG" 2>&1
+    sleep 3
+    ( udhcpc -q -n -t 8 -i "$IF" >>"$LOG" 2>&1 & )
+    i=0
+    while [ "$i" -lt 12 ]; do
+        ip -4 addr show "$IF" 2>/dev/null | grep -q 'inet ' && break
+        sleep 1
+        i=$((i + 1))
+    done
+    RESULTADO=$(estado)
+    printf '%s\n' "$RESULTADO"
+    case "$RESULTADO" in
+        *"ip=sin-ip"*)
+            # Asociado pero sin IP: el DHCP puede tardar. Segundo intento y aviso
+            # propio: una clave incorrecta no llega a asociar.
+            ( udhcpc -q -n -t 10 -i "$IF" >>"$LOG" 2>&1 & )
+            i=0
+            while [ "$i" -lt 10 ]; do
+                ip -4 addr show "$IF" 2>/dev/null | grep -q 'inet ' && break
+                sleep 1
+                i=$((i + 1))
+            done
+            RESULTADO=$(estado)
+            printf '%s\n' "$RESULTADO"
+            case "$RESULTADO" in *"ip=sin-ip"*) echo "sin-ip" ;; esac
+            ;;
+        *"ssid="*) ;;
+        *) grep -q 'pre-shared key may be incorrect' "$LOG" 2>/dev/null && echo "clave-incorrecta" ;;
+    esac
+}
+
+desconectar() {
+    wpa_cli -i "$IF" disconnect >/dev/null 2>&1 || true
+    ip addr flush dev "$IF" 2>/dev/null
+    echo "desconectado"
+}
+
+autostart() {
+    [ -s "$CONF" ] || exit 0
+    subir
+    pgrep -x wpa_supplicant >/dev/null 2>&1 || wpa_supplicant -B -i "$IF" -c "$CONF" -D nl80211 >>"$LOG" 2>&1
+    sleep 3
+    ip -4 addr show "$IF" 2>/dev/null | grep -q 'inet ' || ( udhcpc -q -n -t 8 -i "$IF" >>"$LOG" 2>&1 & )
+}
+
+apagar() {
+    killall wpa_supplicant 2>/dev/null
+    ip link set "$IF" down 2>/dev/null
+    echo "wifi apagado"
+}
+
+case "${1:-}" in
+    scan) scan ;;
+    redes) redes ;;
+    connect) shift; conectar "$@" ;;
+    connect-open) shift; conectar "$1" abierta ;;
+    disconnect) desconectar ;;
+    status) estado ;;
+    autostart) autostart ;;
+    off) apagar ;;
+    *) echo "uso: $0 scan|redes|connect <ssid>|connect-open <ssid>|disconnect|status|autostart|off" >&2; exit 2 ;;
+esac

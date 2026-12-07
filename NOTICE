@@ -1,0 +1,13 @@
+SALAMI shell — license map
+
+The code in this repository is MIT-licensed; see LICENSE.
+
+Wallpapers (assets/fondo-salami.png, assets/fondo-bloqueo.png and
+variantes/D-cristal/assets/fondo-foto.jpg + fondo-ui.jpg) are generated procedurally by
+assets/generar-fondo-minimal.py from this repository. They contain no third-party material and
+are covered by the MIT license.
+
+Historical note: revisions up to v0.2.0 shipped a crop of "Moraine Lake Sunrise" by David Zhang
+(9 Sep 2021), https://commons.wikimedia.org/wiki/File:Moraine_Lake_Sunrise2.jpg, CC BY-SA 2.0, in
+those wallpaper files. That attribution applies only to those older revisions, whose files remain
+in the git history; it is kept in this NOTICE and in variantes/D-cristal/assets/CREDITOS.md.

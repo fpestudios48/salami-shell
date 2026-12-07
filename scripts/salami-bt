@@ -1,0 +1,15 @@
+#!/bin/sh
+# salami-bt: enciende/apaga el adaptador Bluetooth
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+EST=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')
+if [ "$EST" = "yes" ]; then
+    bluetoothctl power off >/dev/null 2>&1
+    /usr/local/bin/salami-avisar "Bluetooth" "Apagado"
+else
+    bluetoothctl power on >/dev/null 2>&1
+    /usr/local/bin/salami-avisar "Bluetooth" "Encendido"
+fi
+exit 0

@@ -1,0 +1,33 @@
+#!/bin/sh
+# salami-volumen: volumen del sink por defecto + OSD (wob)
+# (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+# Uso: salami-volumen +5 | -5 | mute | mostrar
+RUN_DIR=${SALAMI_RUN_DIR:-/run}
+case "${1:-}" in
+    estado)
+        wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{printf "%d", $2*100}'
+        exit 0 ;;
+    mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+    [0-9]*) wpctl set-volume @DEFAULT_AUDIO_SINK@ "$1%" ;;
+    +*)   wpctl set-volume @DEFAULT_AUDIO_SINK@ "${1#+}%+" ;;
+    -*)   wpctl set-volume @DEFAULT_AUDIO_SINK@ "${1#-}%-" ;;
+    mostrar) ;;
+    *)    echo "uso: salami-volumen +5|-5|mute|mostrar" >&2; exit 1 ;;
+esac
+INFO=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+VOL=$(printf '%s' "$INFO" | awk '{printf "%d", $2*100}')
+case "$INFO" in
+    *MUTED*) VOL=0 ;;
+esac
+# Solo escribir en el FIFO si wob esta vivo: abrir un FIFO sin lector bloquea.
+[ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1 && # FIFO con guardas: sin lector, el open() bloquearia la tecla de volumen.
+if [ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1; then
+    timeout 1 sh -c "printf '%s\\n' \"${VOL:-0}\" > '$RUN_DIR/wob'" 2>/dev/null
+fi
+if [ -n "$VOL" ]; then
+    if [ "$VOL" = 0 ]; then /usr/local/bin/salami-avisar "Volumen" "Silenciado" >/dev/null 2>&1; else /usr/local/bin/salami-avisar "Volumen" "$VOL %" >/dev/null 2>&1; fi
+fi
+exit 0

@@ -1,0 +1,6 @@
+#!/bin/sh
+# salami-notifs-quitar <ts>: quita una notificacion del historial de la shell.
+NOTIFS=${SALAMI_RUN_DIR:-/run}/salami-notifs
+[ -n "$1" ] || exit 2
+awk -F'|' -v id="$1" '$1 != id' "$NOTIFS" > "$NOTIFS.tmp" 2>/dev/null && mv -f "$NOTIFS.tmp" "$NOTIFS"
+exit 0

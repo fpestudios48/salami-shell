@@ -1,0 +1,40 @@
+#!/bin/sh
+# salami-ui: cliente ligero del daemon residente; arranca el binario solo si no hay daemon.
+# Enviar el modo con el cliente C (1-2 ms) en vez de python3 (30-50 ms). python3
+# queda como respaldo en instalaciones sin salami-ui-enviar.
+SOCK=${SALAMI_UI_SOCK:-${XDG_RUNTIME_DIR:-/run/user/0}/salami-ui}
+MODE=${1:-ajustes}
+
+enviar() {
+    # -s: tras una instalacion interrumpida el binario puede quedar a 0 bytes;
+    # un script vacio devuelve 0 y el wrapper se creeria que envio el modo.
+    if [ -s /usr/local/bin/salami-ui-enviar ] && [ -x /usr/local/bin/salami-ui-enviar ]; then
+        /usr/local/bin/salami-ui-enviar "$MODE" && return 0
+    fi
+    python3 - "$SOCK" "$MODE" <<'PY'
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(1.0)
+try:
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode())
+    s.shutdown(socket.SHUT_WR)
+except Exception:
+    sys.exit(1)
+sys.exit(0)
+PY
+}
+
+# Daemon vivo (socket o proceso): mandar el modo y reintentar mientras arranca.
+# Si el proceso existe pero el socket aun no responde, NO se lanza otro binario:
+# dos daemons pelearian por el mismo socket y quedaria una ventana huerfana.
+if [ -S "$SOCK" ] || pidof salami-ui-bin >/dev/null 2>&1; then
+    i=0
+    while [ "$i" -lt 3 ]; do
+        if [ -S "$SOCK" ] && enviar; then exit 0; fi
+        sleep 1
+        i=$((i + 1))
+    done
+    pidof salami-ui-bin >/dev/null 2>&1 && exit 0
+fi
+exec /usr/local/bin/salami-ui-bin "$MODE"

@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+# salami-medir: medicion repetible de fluidez, CPU y GPU de la shell SALAMI.
+#
+# Mide lo que el usuario nota (latencia hasta el primer frame y ritmo de frames)
+# y lo que cuesta (CPU por proceso, tiempo de GPU por cliente DRM, frecuencia).
+# No depende de herramientas externas: /proc, debugfs/tracefs y el socket IPC de
+# sway. Pensado para comparar antes/despues de un cambio con la misma maquina.
+#
+# Uso:
+#   salami-medir [--suite todo|reposo|paginas|comando|arrastre] [--tag NOMBRE]
+#   salami-medir --suite todo --tag antes
+#   salami-medir --suite paginas --repeticiones 4
+#
+# Salida: tabla por stdout y JSON (linea "JSON {...}") con todas las metricas.
+# Requiere: sesion sway viva, display DSI-1 on, /sys/kernel/tracing montado.
+# Efectos: deja la shell en la pagina launcher y el display encendido.
+
+import argparse
+import glob
+import json
+import os
+import re
+import select
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/run/user/0")
+UI = "/usr/local/bin/salami-ui"
+TRACE = "/sys/kernel/tracing"
+FREQ = "/sys/class/devfreq/3d00000.gpu/cur_freq"
+MARCA = "/run/salami-ui-medir"
+LOG_UI = "/run/salami-ui-medir.log"
+NCORES = os.cpu_count() or 8
+HZ = os.sysconf("SC_CLK_TCK")
+PROCS = ("sway", "salami-ui-bin", "swaync", "waybar", "swaybg", "lisgd")
+
+
+def sh(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    except Exception:
+        return None
+
+
+def sway_i3(sock, cmd):
+    """Ejecuta un comando i3/sway por IPC y devuelve el JSON de respuesta."""
+    data = cmd.encode()
+    msg = b"i3-ipc" + struct.pack("<II", len(data), 0) + data
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(2.0)
+        s.connect(sock)
+        s.sendall(msg)
+        hdr = b""
+        while len(hdr) < 14:
+            b = s.recv(14 - len(hdr))
+            if not b:
+                return None
+            hdr += b
+        largo = struct.unpack("<I", hdr[6:10])[0]
+        cuerpo = b""
+        while len(cuerpo) < largo:
+            b = s.recv(largo - len(cuerpo))
+            if not b:
+                break
+            cuerpo += b
+        s.close()
+        return json.loads(cuerpo.decode(errors="replace")) if cuerpo else None
+    except Exception:
+        return None
+
+
+def encuentra_swaysock():
+    if os.environ.get("SWAYSOCK"):
+        return os.environ["SWAYSOCK"]
+    for p in sorted(glob.glob(RUNTIME + "/sway-ipc.*.sock")):
+        return p
+    return None
+
+
+def pids_por_nombre():
+    out = {}
+    for p in os.listdir("/proc"):
+        if not p.isdigit():
+            continue
+        try:
+            with open("/proc/%s/comm" % p) as f:
+                n = f.read().strip()
+        except OSError:
+            continue
+        if n in PROCS:
+            out.setdefault(n, []).append(int(p))
+    return out
+
+
+def cpu_total_ticks():
+    """Ticks de CPU ocupada (sin idle ni iowait) en la primera linea de /proc/stat."""
+    with open("/proc/stat") as f:
+        campos = [int(x) for x in f.readline().split()[1:]]
+    return sum(campos[i] for i in (0, 1, 2, 5, 6, 7) if i < len(campos))
+
+
+def cpu_proc(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            campos = f.read().split()
+        return (int(campos[13]) + int(campos[14])) / HZ
+    except OSError:
+        return 0.0
+
+
+def cpu_procs():
+    out = {}
+    for nombre, lista in pids_por_nombre().items():
+        out[nombre] = sum(cpu_proc(p) for p in lista)
+    return out
+
+
+def gpu_ns():
+    """Tiempo de GPU por proceso segun fdinfo (drm-engine-gpu), sin duplicar clientes."""
+    out = {}
+    for p in os.listdir("/proc"):
+        if not p.isdigit():
+            continue
+        try:
+            with open("/proc/%s/comm" % p) as f:
+                comm = f.read().strip()
+        except OSError:
+            continue
+        clientes = {}
+        try:
+            fds = os.listdir("/proc/%s/fdinfo" % p)
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                with open("/proc/%s/fdinfo/%s" % (p, fd)) as f:
+                    txt = f.read()
+            except OSError:
+                continue
+            cid = re.search(r"drm-client-id:\s*(\d+)", txt)
+            eng = re.search(r"drm-engine-gpu:\s*(\d+)", txt)
+            if cid and eng:
+                clientes[int(cid.group(1))] = int(eng.group(1))
+        if clientes:
+            out[comm] = out.get(comm, 0) + sum(clientes.values())
+    return out
+
+
+def gpu_freq_mhz():
+    try:
+        with open(FREQ) as f:
+            return int(f.read().strip()) / 1e6
+    except OSError:
+        return 0.0
+
+
+class MuestreoFreq(threading.Thread):
+    """Muestrea la frecuencia de GPU en segundo plano mientras dura una suite."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.vivo = True
+        self.muestras = []
+
+    def run(self):
+        while self.vivo:
+            self.muestras.append(gpu_freq_mhz())
+            time.sleep(0.05)
+
+    def parar(self):
+        self.vivo = False
+        medias = [m for m in self.muestras if m > 0]
+        return sum(medias) / len(medias) if medias else 0.0
+
+
+class Flips(threading.Thread):
+    """Lee drm_vblank_event de tracefs y guarda (seq, ktime_ns) de cada flip.
+
+    Se lee con select + O_NONBLOCK: cerrar un trace_pipe desde otro hilo deja el
+    read bloqueado y el cierre esperando el lock (cuelgue de la suite)."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.eventos = []
+        self.fd = None
+        self.activo = True
+        try:
+            os.makedirs(TRACE, exist_ok=True)
+            with open(TRACE + "/events/drm/drm_vblank_event/enable", "w") as f:
+                f.write("1")
+            self.fd = os.open(TRACE + "/trace_pipe", os.O_RDONLY | os.O_NONBLOCK)
+        except OSError as e:
+            sys.stderr.write("aviso: tracefs no disponible (%s)\n" % e)
+
+    def run(self):
+        if self.fd is None:
+            return
+        resto = b""
+        while self.activo:
+            try:
+                listos, _, _ = select.select([self.fd], [], [], 0.2)
+            except OSError:
+                break
+            if not listos:
+                continue
+            try:
+                datos = os.read(self.fd, 262144)
+            except BlockingIOError:
+                continue
+            except OSError:
+                break
+            if not datos:
+                continue
+            resto += datos
+            lineas = resto.split(b"\n")
+            resto = lineas.pop()
+            for linea in lineas:
+                m = re.search(rb"crtc=(\d+), seq=(\d+), time=(\d+)", linea)
+                if m:
+                    self.eventos.append((int(m.group(2)), int(m.group(3))))
+
+    def parar(self):
+        self.activo = False
+        try:
+            with open(TRACE + "/events/drm/drm_vblank_event/enable", "w") as f:
+                f.write("0")
+        except OSError:
+            pass
+        self.join(timeout=1.0)
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        return self.eventos
+
+
+def estadisticas_flips(eventos):
+    if not eventos:
+        return {"n": 0}
+    t = [ns for _, ns in eventos]
+    dt = sorted((t[i + 1] - t[i]) / 1e6 for i in range(len(t) - 1))
+    caidas = sum(1 for d in dt if d > 12.5)  # > 1.5 slots a 120 Hz
+    return {
+        "n": len(eventos),
+        "mediana_ms": round(dt[len(dt) // 2], 2) if dt else 0,
+        "p95_ms": round(dt[int(len(dt) * 0.95)], 2) if dt else 0,
+        "max_ms": round(dt[-1], 2) if dt else 0,
+        "caidas": caidas,
+        "fps_medio": round(1000.0 * (len(t) - 1) / ((t[-1] - t[0]) / 1e6), 1) if len(t) > 1 and t[-1] > t[0] else 0,
+    }
+
+
+def limpiar_medida():
+    try:
+        os.remove(MARCA)
+    except OSError:
+        pass
+    try:
+        open(LOG_UI, "w").close()
+    except OSError:
+        pass
+
+
+def empezar_medida():
+    limpiar_medida()
+    with open(MARCA, "w"):
+        pass
+
+
+def leer_latencias_ui():
+    out = []
+    try:
+        with open(LOG_UI) as f:
+            for linea in f:
+                partes = linea.split()
+                if len(partes) >= 2:
+                    out.append({"ms": int(partes[0]), "modo": partes[1],
+                                "estado": partes[2] if len(partes) > 2 else "caliente"})
+    except OSError:
+        pass
+    return out
+
+
+class Foto:
+    """Instantanea de contadores para calcular deltas."""
+
+    def __init__(self):
+        self.t = time.monotonic()
+        self.cpu = cpu_total_ticks()
+        self.procs = cpu_procs()
+        self.gpu = gpu_ns()
+
+    def delta(self, otra):
+        dt = max(otra.t - self.t, 1e-6)
+        return {
+            "duracion_s": round(dt, 2),
+            "cpu_total_pct": round((otra.cpu - self.cpu) / HZ / (dt * NCORES) * 100, 1),
+            "cpu_proc_pct": {n: round((otra.procs.get(n, 0) - self.procs.get(n, 0)) / dt * 100, 1)
+                             for n in set(self.procs) | set(otra.procs)},
+            "gpu_ms_s": {n: round((otra.gpu.get(n, 0) - self.gpu.get(n, 0)) / 1e6 / dt, 1)
+                         for n in set(self.gpu) | set(otra.gpu)},
+            "gpu_busy_pct": round(sum(max(0, otra.gpu.get(n, 0) - self.gpu.get(n, 0)) for n in set(self.gpu) | set(otra.gpu)) / 1e9 / dt * 100, 2),
+        }
+
+
+def preparar_display(sock):
+    sway_i3(sock, "output DSI-1 dpms on")
+    time.sleep(0.3)
+
+
+def lanzar_ui(modo):
+    """Lanza el cliente de UI; devuelve (t0_ns, ms_cliente)."""
+    t0 = time.monotonic_ns()
+    p = sh("%s %s" % (UI, modo), timeout=10)
+    ms = (time.monotonic_ns() - t0) / 1e6
+    return t0, round(ms, 1), (p.returncode if p else -1)
+
+
+def ventana(eventos, t0_ns, fin_ns):
+    return [e for e in eventos if t0_ns <= e[1] <= fin_ns]
+
+
+def primera_latencia(eventos, t0_ns):
+    for seq, ns in eventos:
+        if ns >= t0_ns:
+            return round((ns - t0_ns) / 1e6, 1)
+    return None
+
+
+def suite_reposo(seg):
+    f0 = Foto()
+    freq = MuestreoFreq()
+    freq.start()
+    fl = Flips()
+    fl.start()
+    time.sleep(seg)
+    eventos = fl.parar()
+    fmedia = freq.parar()
+    f1 = Foto()
+    res = f0.delta(f1)
+    res.update({"suite": "reposo", "gpu_freq_mhz": round(fmedia, 0), "flips": estadisticas_flips(eventos)})
+    return res
+
+
+def suite_paginas(rep, sock):
+    empezar_medida()
+    preparar_display(sock)
+    lanzar_ui("launcher")
+    time.sleep(0.6)
+    f0 = Foto()
+    freq = MuestreoFreq()
+    freq.start()
+    fl = Flips()
+    fl.start()
+    time.sleep(0.2)
+    paginas = ["panel", "eventos", "ajustes", "launcher", "ventanas", "reloj"]
+    ventanas = []
+    for _ in range(rep):
+        for modo in paginas:
+            t0, ms_cli, rc = lanzar_ui(modo)
+            time.sleep(0.45)
+            ventanas.append({"modo": modo, "t0": t0, "t1": time.monotonic_ns(),
+                             "cliente_ms": ms_cli, "rc": rc})
+    time.sleep(0.2)
+    eventos = fl.parar()
+    fmedia = freq.parar()
+    f1 = Foto()
+    latencias = leer_latencias_ui()
+    limpiar_medida()
+    res = f0.delta(f1)
+    res.update({"suite": "paginas", "gpu_freq_mhz": round(fmedia, 0),
+                "flips": estadisticas_flips(eventos)})
+    # latencias de pagina dentro del daemon + latencia hasta el primer frame
+    por_modo = {}
+    for i, l in enumerate(latencias):
+        if i < len(ventanas):
+            ventanas[i]["ui_ms"] = l["ms"]
+            ventanas[i]["frio"] = (l.get("estado") == "frio")
+    for v in ventanas:
+        ev = ventana(eventos, v["t0"], v["t1"])
+        v["primer_frame_ms"] = primera_latencia(eventos, v["t0"])
+        v["frames"] = len(ev)
+        # ritmo de frames dentro de la ventana (solo si hubo animacion)
+        t_ns = [ns for _, ns in ev]
+        dts = sorted((t_ns[i + 1] - t_ns[i]) / 1e6 for i in range(len(t_ns) - 1))
+        v["ritmo_ms"] = round(dts[len(dts) // 2], 2) if dts else None
+        por_modo.setdefault(v["modo"], {"ui_ms": [], "primer_ms": [], "frames": [], "ritmo_ms": [], "frios": 0})
+        if "ui_ms" in v:
+            por_modo[v["modo"]]["ui_ms"].append(v["ui_ms"])
+        if v.get("frio"):
+            por_modo[v["modo"]]["frios"] += 1
+        if v["primer_frame_ms"] is not None:
+            por_modo[v["modo"]]["primer_ms"].append(v["primer_frame_ms"])
+        por_modo[v["modo"]]["frames"].append(v["frames"])
+        if v.get("ritmo_ms"):
+            por_modo[v["modo"]]["ritmo_ms"].append(v["ritmo_ms"])
+
+    def est(xs):
+        if not xs:
+            return None
+        xs = sorted(xs)
+        return {"mediana": round(xs[len(xs) // 2], 1), "p95": round(xs[int(len(xs) * 0.95)], 1), "max": xs[-1]}
+
+    res["paginas"] = {m: dict({k: est(v[k]) for k in ("ui_ms", "primer_ms", "frames", "ritmo_ms")}, frios=v["frios"])
+                      for m, v in por_modo.items()}
+    res["cliente_ms"] = est([v["cliente_ms"] for v in ventanas])
+    return res
+
+
+def suite_comando(rep):
+    preparar_display(encuentra_swaysock())
+    lanzar_ui("launcher")
+    time.sleep(0.4)
+    tiempos = []
+    for _ in range(rep):
+        _, ms, rc = lanzar_ui("panel")
+        tiempos.append(ms)
+        time.sleep(0.35)
+    tiempos.sort()
+    return {"suite": "comando", "cliente_ms": {"mediana": round(tiempos[len(tiempos) // 2], 1),
+                                               "p95": round(tiempos[int(len(tiempos) * 0.95)], 1),
+                                               "max": round(tiempos[-1], 1)}}
+
+
+def suite_arrastre(rep):
+    """Abre el panel y arrastra el slider de brillo con eventos de puntero del
+    compositor (mismo camino de entrada que un dedo, sin uinput)."""
+    sock = encuentra_swaysock()
+    if not sock:
+        return {"suite": "arrastre", "error": "sin socket sway"}
+    empezar_medida()
+    preparar_display(sock)
+    lanzar_ui("panel")
+    time.sleep(0.7)
+    f0 = Foto()
+    freq = MuestreoFreq()
+    freq.start()
+    fl = Flips()
+    fl.start()
+    time.sleep(0.2)
+    ventanas = []
+    # slider de brillo: fila "Brillo" en y ~ 360*esc (=360 en 432x964) + un poco
+    for _ in range(rep):
+        t0 = time.monotonic_ns()
+        sway_i3(sock, "seat seat0 cursor set 80 392")
+        time.sleep(0.03)
+        sway_i3(sock, "seat seat0 cursor press button1")
+        for i in range(60):
+            sway_i3(sock, "seat seat0 cursor set %d 392" % (80 + i * 4))
+            time.sleep(0.006)
+        sway_i3(sock, "seat seat0 cursor release button1")
+        time.sleep(0.25)
+        ventanas.append({"t0": t0, "t1": time.monotonic_ns()})
+    eventos = fl.parar()
+    fmedia = freq.parar()
+    f1 = Foto()
+    res = f0.delta(f1)
+    res.update({"suite": "arrastre", "gpu_freq_mhz": round(fmedia, 0)})
+    lat = [primera_latencia(eventos, v["t0"]) for v in ventanas]
+    lat = [x for x in lat if x is not None]
+    res["latencia_primer_frame_ms"] = est_simple(lat)
+    frames = [len(ventana(eventos, v["t0"], v["t1"])) for v in ventanas]
+    res["frames_por_arrastre"] = est_simple(frames)
+    res["flips"] = estadisticas_flips(eventos)
+    return res
+
+
+def est_simple(xs):
+    if not xs:
+        return None
+    xs = sorted(xs)
+    return {"mediana": round(xs[len(xs) // 2], 1), "p95": round(xs[int(len(xs) * 0.95)], 1), "max": round(xs[-1], 1)}
+
+
+def imprime(res):
+    print("suite=%s %s" % (res.get("suite"), res.get("tag", "")))
+    if "duracion_s" in res:
+        print("  duracion      %s s" % res["duracion_s"])
+        print("  cpu_total     %s %%" % res["cpu_total_pct"])
+        print("  cpu_proc      %s" % res["cpu_proc_pct"])
+        print("  gpu_ms_s      %s" % {k: v for k, v in res.get("gpu_ms_s", {}).items() if v})
+        print("  gpu_busy      %s %%" % res.get("gpu_busy_pct"))
+        print("  gpu_freq      %s MHz" % res.get("gpu_freq_mhz"))
+    if res.get("flips"):
+        print("  flips         %s" % res["flips"])
+    if res.get("paginas"):
+        for m, v in res["paginas"].items():
+            print("  pagina %-9s ui=%s primer_frame=%s frames=%s ritmo=%s frios=%s" %
+                  (m, v["ui_ms"], v["primer_ms"], v["frames"], v.get("ritmo_ms"), v.get("frios")))
+    if res.get("cliente_ms"):
+        print("  cliente       %s" % res["cliente_ms"])
+    if res.get("latencia_primer_frame_ms"):
+        print("  latencia_1er_frame %s" % res["latencia_primer_frame_ms"])
+        print("  frames_arrastre    %s" % res["frames_por_arrastre"])
+    print("JSON " + json.dumps(res, sort_keys=True))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="medicion de fluidez de la shell SALAMI")
+    ap.add_argument("--suite", default="todo", choices=["todo", "reposo", "paginas", "comando", "arrastre"])
+    ap.add_argument("--repeticiones", type=int, default=3)
+    ap.add_argument("--segundos", type=float, default=5.0, help="duracion de la suite reposo")
+    ap.add_argument("--tag", default=time.strftime("%Y%m%d-%H%M%S"))
+    ap.add_argument("--salida", default="", help="fichero JSON extra (ademas de stdout)")
+    args = ap.parse_args()
+
+    if not os.path.exists(UI):
+        sys.exit("falta %s" % UI)
+    os.makedirs(RUNTIME, exist_ok=True)
+    resultados = []
+    if args.suite in ("todo", "reposo"):
+        resultados.append(suite_reposo(args.segundos))
+    if args.suite in ("todo", "paginas"):
+        resultados.append(suite_paginas(args.repeticiones, encuentra_swaysock()))
+    if args.suite in ("todo", "comando"):
+        resultados.append(suite_comando(args.repeticiones * 4))
+    # arrastre no va en "todo": sin uinput ni zwlr_virtual_pointer no hay forma
+    # de inyectar un dedo; se deja como suite manual para cuando exista.
+    if args.suite in ("arrastre",):
+        resultados.append(suite_arrastre(args.repeticiones))
+    for r in resultados:
+        r["tag"] = args.tag
+        imprime(r)
+    if args.salida:
+        try:
+            with open(args.salida) as f:
+                prev = json.load(f)
+        except Exception:
+            prev = []
+        with open(args.salida, "w") as f:
+            json.dump(prev + resultados, f, indent=1, sort_keys=True)
+    # dejar la shell en el inicio
+    lanzar_ui("launcher")
+
+
+if __name__ == "__main__":
+    main()

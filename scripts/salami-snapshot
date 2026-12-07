@@ -1,0 +1,67 @@
+#!/bin/sh
+# salami-snapshot: pide un frame completo al preview en curso y lo convierte.
+# Guarda el RAW en /home/cam/raw (ultimos 16) para poder recalibrar color.
+LOG=/home/log/salami-snapshot.log; OUT=/home/Pictures/ultima.bmp
+mkdir -p /home/log
+exec 2>>"$LOG"; echo "== $(date -Is) snapshot" >>"$LOG"
+if [ -z "$(pidof raw10preview)" ]; then /usr/local/bin/salami-foto; exit $?; fi
+# /tmp es tmpfs de 512 MB. Si se llena, el panel se cuelga (msm_dpu "preemption
+# timed out", 2026-12-07): antes de capturar, comprobar hueco y barrer temporales
+# propios de la camara.
+LIBRE=$(df -k /tmp 2>/dev/null | awk "NR==2{print \$4}")
+if [ -n "$LIBRE" ] && [ "$LIBRE" -lt 65536 ]; then
+    echo "poco espacio en /tmp ($LIBRE KB libres)" >>"$LOG"
+    rm -f /tmp/salami-capture.raw /tmp/salami-capture.req
+    /usr/local/bin/salami-avisar "Almacenamiento" "Sin espacio temporal: libera /tmp" >/dev/null 2>&1
+    exit 5
+fi
+rm -f /tmp/salami-capture.raw /tmp/salami-capture.req
+for sd in /dev/v4l-subdev*; do
+    MAXG=$(v4l2-ctl -d "$sd" --list-ctrls 2>/dev/null | awk '/analogue_gain/{for(i=1;i<=NF;i++) if($i ~ /^max=/){sub("max=","",$i); print $i; exit}}')
+    if [ -n "$MAXG" ] && [ "$MAXG" -gt 100 ]; then
+        v4l2-ctl -d "$sd" -c "exposure=${SALAMI_PHOTO_EXPOSURE:-3400},analogue_gain=${SALAMI_PHOTO_GAIN:-256}" >/dev/null 2>&1
+    fi
+done
+sleep 0.4
+touch /tmp/salami-capture.req
+i=0; while [ ! -s /tmp/salami-capture.raw ] && [ $i -lt 30 ]; do i=$((i+1)); sleep 0.1; done
+if [ ! -s /tmp/salami-capture.raw ]; then echo "sin frame" >>"$LOG"; exit 3; fi
+mkdir -p /home/cam/raw
+STAMP=$(date +%Y%m%d-%H%M%S)
+cp -f /tmp/salami-capture.raw "/home/cam/raw/snap-$STAMP.raw" 2>/dev/null || true
+ls -1t /home/cam/raw/snap-*.raw 2>/dev/null | tail -n +17 | xargs -r rm -f
+if [ "${SALAMI_KEEP_DNG:-1}" != 0 ] && [ -x /usr/local/bin/raw10dng ]; then
+    /usr/local/bin/raw10dng /tmp/salami-capture.raw "/home/cam/raw/snap-$STAMP.dng" 4096 3072 64 >>"$LOG" 2>&1 || true
+    ls -1t /home/cam/raw/snap-*.dng 2>/dev/null | tail -n +9 | xargs -r rm -f
+fi
+# 2026-12-07: la foto se guarda en JPEG ya rotada. Qt la decodifica directo (los
+# BMP hacian falta miniaturas) y pesa ~1,5 MB en vez de 37 MB. El BMP del
+# pipeline calibrado sigue disponible con SALAMI_KEEP_BMP=1 para editar.
+RAW=/tmp/salami-capture.raw
+JPG=/home/Pictures/ultima.jpg
+JPG_OK=0
+if [ -x /usr/local/bin/raw10jpg ]; then
+    if /usr/local/bin/raw10jpg "$RAW" "$JPG" 4096 3072 ${SALAMI_JPEG_Q:-92} -90 >>"$LOG" 2>&1; then
+        JPG_OK=1
+        cp -f "$JPG" "/home/Pictures/foto-$STAMP.jpg" 2>/dev/null || true
+    else
+        echo "raw10jpg fallo, se guarda solo el BMP" >>"$LOG"
+    fi
+fi
+if [ "${SALAMI_KEEP_BMP:-0}" = 1 ] || [ "$JPG_OK" != 1 ]; then
+    if [ "${SALAMI_PHOTO_PIPE:-1}" = 1 ] && [ -x /usr/local/bin/raw10pipe ]; then
+        TONEARG=""
+        if [ -s /usr/local/share/salami/tone-turbo.txt ]; then
+            TONEARG="--tone /usr/local/share/salami/tone-turbo.txt"
+        fi
+        /usr/local/bin/raw10pipe "$RAW" "$OUT.orig" 4096 3072 --awb --ae --denoise 10 $TONEARG >>"$LOG" 2>&1 \
+            || /usr/local/bin/raw10bmp "$RAW" "$OUT.orig" 4096 3072 2 >>"$LOG" 2>&1 || exit 4
+    else
+        /usr/local/bin/raw10bmp "$RAW" "$OUT.orig" 4096 3072 2 >>"$LOG" 2>&1 || exit 4
+    fi
+    if python3 /usr/local/bin/rotate24 "$OUT.orig" "$OUT" -90 >>"$LOG" 2>&1; then rm -f "$OUT.orig"; else mv -f "$OUT.orig" "$OUT"; fi
+    [ -x /usr/local/bin/bmp-sanear ] && /usr/local/bin/bmp-sanear "$OUT" "$OUT.san" >>"$LOG" 2>&1 && mv -f "$OUT.san" "$OUT"
+    cp -f "$OUT" "/home/Pictures/foto-$STAMP.bmp" 2>/dev/null || true
+fi
+rm -f "$RAW"; echo "ok"
+

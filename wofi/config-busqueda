@@ -1,0 +1,14 @@
+# ~/.config/wofi/config — SALAMI (comun a las tres variantes)
+# Cuadricula de apps tipo "app grid", anclada abajo para el pulgar.
+width=412
+height=640
+location=bottom
+columns=3
+allow_images=true
+image_size=64
+hide_scroll=true
+insensitive=true
+matching=contains
+sort_order=default
+layer=overlay
+prompt=Buscar
