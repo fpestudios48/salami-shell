@@ -1,2 +1,2 @@
 #!/bin/sh
-: > ${SALAMI_RUN_DIR:-/run}/salami-notifs
+: > "${SALAMI_RUN_DIR:-/run}/salami-notifs"

@@ -7,53 +7,68 @@
 #     encuadre y con luz uniforme.
 #   - Con argumento: usa ese RAW ya capturado.
 #
-# Calcula kr/kg/kb con el white-patch de raw10bmp y escribe
-# /root/.config/salami/awb.conf, que raw10bmp aplica en todas las fotos.
+# Escribe /root/.config/salami/awb.conf (kr=, kg=, kb=), que leen el preview
+# (raw10preview), el BMP (raw10bmp) y la FOTO JPEG (raw10jpg). Hasta el
+# 2026-12-09 raw10jpg -el que guarda la foto- NO leia el perfil: se calibraba y
+# la foto seguia verde aunque el preview ya saliera bien.
+#
+# La medida se hace con raw10pipe --awb (gris-mundo) SOBRE EL PEDESTAL RESTADO
+# (--black 64, el del IMX890). Sin restar el pedestal las ganancias salen
+# flojas y el blanco sigue verde (medido 2026-12-09: blanco papel G/R 1.34 con
+# pedestal dentro; con pedestal fuera el gris-mundo da las ganancias reales).
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
 RAW="${1:-/tmp/salami-awb.raw}"
 CONF=/root/.config/salami/awb.conf
 LOG=/tmp/salami-awb-calibrar.log
-mkdir -p /root/.config/salami
-echo "== $(date -Is) awb-calibrar" > "$LOG"
+mkdir -p /root/.config/salami /home/log 2>/dev/null
+if [ -w /home/log ]; then LOG=/home/log/salami-awb-calibrar.log; fi
+echo "== $(date -Is) awb-calibrar (raw=$RAW)" > "$LOG"
+NEGRO=${SALAMI_AWB_NEGRO:-64}
 
 if [ ! -s "$RAW" ]; then
     /usr/local/bin/salami-cam-preview stop >/dev/null 2>&1
     pkill -9 raw10preview 2>/dev/null
     killall -9 salami-cam-raw 2>/dev/null
-    /usr/local/bin/salami-camara-prep >>"$LOG" 2>&1 || { echo "no puedo preparar la camara"; exit 2; }
+    /usr/local/bin/salami-camara-prep >>"$LOG" 2>&1 || { echo "no puedo preparar la camara" | tee -a "$LOG"; exit 2; }
     sleep 1
     rm -f /tmp/awb-live.raw
     v4l2-ctl -d /dev/video6 --stream-mmap --stream-count=8 --stream-to=/tmp/awb-live.raw >>"$LOG" 2>&1
-    if [ ! -s /tmp/awb-live.raw ]; then echo "sin captura"; exit 3; fi
+    if [ ! -s /tmp/awb-live.raw ]; then echo "sin captura" | tee -a "$LOG"; exit 3; fi
     tail -c 15728640 /tmp/awb-live.raw > "$RAW"
     rm -f /tmp/awb-live.raw
 fi
 
-raw10bmp "$RAW" /tmp/salami-awb.bmp 4096 3072 2 2>>"$LOG" >/dev/null || { echo "fallo raw10bmp"; exit 4; }
-LIN=$(grep '^awb:' "$LOG" | tail -1)
-KR=$(printf '%s' "$LIN" | sed -n 's/.*kr=\([0-9.]*\).*/\1/p')
-KB=$(printf '%s' "$LIN" | sed -n 's/.*kb=\([0-9.]*\).*/\1/p')
-BL=$(printf '%s' "$LIN" | sed -n 's/.*blanco=\([0-9.]*\).*/\1/p')
-if [ -z "$KR" ] || [ -z "$KB" ]; then echo "no pude leer las ganancias: $LIN"; exit 5; fi
-# Una escena negra/tapada da niveles de blanco irreales: no guardar un perfil malo.
-if [ -z "$BL" ] || [ "$BL" -lt 200 ] 2>/dev/null; then
-    echo "escena demasiado oscura (blanco=$BL): apunta a una pared blanca con luz y repite" >&2
+# Medida en el pipeline de verdad (raw10pipe) con el pedestal restado.
+SALIDA=$(/usr/local/bin/raw10pipe "$RAW" /tmp/salami-awb.bmp 4096 3072 --black "$NEGRO" --awb --stats 2>>"$LOG")
+echo "$SALIDA" >>"$LOG"
+KR=$(printf '%s\n' "$SALIDA" | sed -n 's/^awb gray-world: R=\([0-9.]*\).*/\1/p' | tail -1)
+KB=$(printf '%s\n' "$SALIDA" | sed -n 's/^awb gray-world:.* B=\([0-9.]*\).*/\1/p' | tail -1)
+BLANCO=$(printf '%s\n' "$SALIDA" | sed -n 's/^raw .*blanco=\([0-9.]*\).*/\1/p' | tail -1)
+SAT=$(printf '%s\n' "$SALIDA" | sed -n 's/^raw .*saturados=\([0-9.]*\).*/\1/p' | tail -1)
+if [ -z "$KR" ] || [ -z "$KB" ]; then echo "no pude leer las ganancias: $SALIDA"; exit 5; fi
+# Escena oscura: con poco nivel el ruido manda y el perfil sale mal.
+case "$BLANCO" in ''|*[!0-9.]*) BLANCO=0 ;; esac
+if awk "BEGIN{exit !($BLANCO < 60)}"; then
+    echo "escena demasiado oscura (blanco=$BLANCO de 1023): apunta a una pared blanca con luz y repite" >&2
     [ -x /usr/local/bin/salami-avisar ] && /usr/local/bin/salami-avisar "Color" "Escena oscura: repite con pared blanca" >/dev/null 2>&1
     exit 6
 fi
-# 2026-12-07: con una ventana/luz sobreexpuesta el parche "blanco" es un pixel
-# recortado (229,229,229) y sale kr=kb=1: no corrige nada y ademas tapa el tinte
-# real del sensor. Mejor rechazar y pedir una pared blanca sin recortes.
-if [ "$BL" -ge 226 ] 2>/dev/null; then
-    echo "escena sobreexpuesta (blanco=$BL recortado): apunta a una pared blanca mate sin luces directas" >&2
+# Escena recortada: el blanco saturado falsea el gris-mundo.
+case "$SAT" in ''|*[!0-9.]*) SAT=0 ;; esac
+if awk "BEGIN{exit !($SAT > 5)}"; then
+    echo "escena sobreexpuesta (saturados=$SAT %): pared blanca mate sin luces directas" >&2
     [ -x /usr/local/bin/salami-avisar ] && /usr/local/bin/salami-avisar "Color" "Blanco recortado: pared mate sin brillos" >/dev/null 2>&1
     exit 7
 fi
-case "$KR" in 0.97*|0.98*|0.99*|1.000|1.00|1.0|1.01*|1.02*|1.03*) echo "aviso: la escena no parece blanca (kr=$KR); el perfil apenas corrige, repite con una pared blanca" >&2 ;; esac
+# Limites de cordura: una escena no neutra da ganancias absurdas.
+if awk "BEGIN{exit !($KR < 0.5 || $KR > 3.0 || $KB < 0.5 || $KB > 3.0)}"; then
+    echo "ganancias fuera de rango (kr=$KR kb=$KB): la escena no parece blanca" >&2
+    exit 8
+fi
 printf 'kr=%s\nkg=1.0\nkb=%s\n' "$KR" "$KB" > "$CONF"
-echo "awb.conf: $(cat "$CONF" | tr '\n' ' ')"
-echo "referencia: blanco=$BL kr=$KR kb=$KB"
-printf 'ok kr=%s kb=%s blanco=%s\n' "$KR" "$KB" "$BL" > /run/salami-awb-estado
+echo "awb.conf: $(tr '\n' ' ' < "$CONF")"
+echo "referencia: blanco=$BLANCO kr=$KR kb=$KB negro=$NEGRO"
+printf 'ok kr=%s kb=%s blanco=%s negro=%s\n' "$KR" "$KB" "$BLANCO" "$NEGRO" > /run/salami-awb-estado
 [ -x /usr/local/bin/salami-avisar ] && /usr/local/bin/salami-avisar "Color" "Balance calibrado: kr=$KR kb=$KB" >/dev/null 2>&1
 exit 0

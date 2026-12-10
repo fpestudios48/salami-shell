@@ -7,6 +7,7 @@ ANTES=$(df -k /tmp 2>/dev/null | awk 'NR==2{print $4}')
 rm -f /tmp/salami-capture.raw /tmp/salami-capture.req \
       /tmp/live-foto.raw /tmp/foto.raw /tmp/awb-live.raw \
       /tmp/salami-awb.raw /tmp/salami-awb.bmp \
+      /tmp/video.raw /tmp/vframe-*.raw /tmp/vframe-*.jpg \
       /tmp/pipe.bmp /tmp/full.bmp /tmp/low_pipe.bmp /tmp/low_raw.bmp
 for p in /tmp/p_*.bmp /tmp/q_*.bmp /tmp/m_*.bmp /tmp/ultima*.bmp; do
     [ -f "$p" ] && rm -f "$p"

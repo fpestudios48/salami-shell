@@ -1,0 +1,132 @@
+#!/bin/sh
+# salami-cam-nobtf: quita .BTF/.BTF.ext/.BTF.base de los .ko de camara (2026-12-09).
+#
+# En el kernel #261 el .BTF que genera el build no valida y el cargador rechaza el
+# modulo entero: 'failed to validate module [x] BTF: -22'. Quitar la seccion basta
+# (medido con ak7375: rc=22 -> rc=0, sin una linea de dmesg). Detalle en
+# proyecto-salami/RE/CAMARA-BTF-2026-12-09.md.
+#
+# Uso: salami-cam-nobtf [--check] [--quiet] [dir ...]
+#   --check   solo informa; rc 1 si queda algun .ko con .BTF
+#   --quiet   sin salida salvo errores
+#   dir ...   por defecto extra/cam (vinit), extra/full y extra/cphy del kernel vivo
+#
+# Idempotente: si el .ko no lleva .BTF no se toca. Antes de recortar guarda
+# <fichero>.ko.bak-<AAAAMMDD>; si ese respaldo ya existe con otro contenido guarda
+# <fichero>.ko.bak-<AAAAMMDD-HHMMSS>. Un modulo cargado sigue con el codigo viejo en
+# memoria hasta reiniciar (el fichero del disco si queda arreglado).
+#
+# Lo llama salami-camara-prep antes de cargar, asi que cualquier actualizacion de
+# modulos se repara sola en la siguiente apertura de la camara. A mano, tras
+# instalar modulos:  salami-cam-nobtf && salami-cam-nobtf --check
+set -u
+
+CHECK=0
+QUIET=0
+DIRS=""
+for a in "$@"; do
+  case "$a" in
+    --check) CHECK=1 ;;
+    --quiet) QUIET=1 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -*) echo "opcion desconocida: $a" >&2; exit 2 ;;
+    *) DIRS="$DIRS $a" ;;
+  esac
+done
+
+KVER=$(uname -r)
+[ -z "$DIRS" ] && DIRS="/lib/modules/$KVER/extra/cam /lib/modules/$KVER/extra/full /lib/modules/$KVER/extra/cphy"
+LOGF=${SALAMI_NOBTF_LOG:-/home/log/salami-cam-nobtf.log}
+
+say() { [ "$QUIET" = 1 ] || echo "$*"; }
+log() {
+  [ -d "${LOGF%/*}" ] || return 0
+  echo "$(date '+%F %T') $*" >>"$LOGF" 2>/dev/null
+}
+
+# Secciones BTF que quedan en el ELF (vacio = limpio). Se recorren todos los campos
+# porque readelf -SW parte "[ 1]" en dos columnas cuando el indice es de un digito.
+btf_sections() {
+  readelf -SW "$1" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==".BTF"||$i==".BTF.ext"||$i==".BTF.base") printf "%s ",$i}'
+}
+
+OC=""
+if command -v llvm-objcopy >/dev/null 2>&1; then OC=llvm-objcopy
+elif command -v objcopy >/dev/null 2>&1; then OC=objcopy
+fi
+if [ "$CHECK" != 1 ] && [ -z "$OC" ]; then
+  echo "ERROR: no hay llvm-objcopy ni objcopy en PATH" >&2
+  exit 2
+fi
+
+n=0
+dirty=0
+clean=0
+failed=0
+for d in $DIRS; do
+  if [ ! -d "$d" ]; then say "aviso: no existe $d"; continue; fi
+  for f in "$d"/*.ko; do
+    [ -f "$f" ] || continue
+    n=$((n + 1))
+    secs=$(btf_sections "$f")
+    if [ -z "$secs" ]; then
+      clean=$((clean + 1))
+      continue
+    fi
+    dirty=$((dirty + 1))
+    if [ "$CHECK" = 1 ]; then
+      say "CON .BTF: $f ($secs)"
+      continue
+    fi
+    tmp="$f.nobtf.$$"
+    rm -f "$tmp"
+    if ! "$OC" --remove-section=.BTF --remove-section=.BTF.ext --remove-section=.BTF.base \
+         "$f" "$tmp" 2>/dev/null; then
+      rm -f "$tmp"
+      echo "ERROR: $OC fallo con $f" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+    resto=$(btf_sections "$tmp")
+    if [ -n "$resto" ]; then
+      rm -f "$tmp"
+      echo "ERROR: quedan secciones BTF ($resto) en $f" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+    # Respaldo: uno por dia y original; si el dia ya tenia otro contenido, con hora.
+    bak="$f.bak-$(date +%Y%m%d)"
+    if [ -f "$bak" ] && ! cmp -s "$f" "$bak"; then
+      bak="$f.bak-$(date +%Y%m%d-%H%M%S)"
+    fi
+    if [ ! -f "$bak" ] && ! cp -p "$f" "$bak"; then
+      rm -f "$tmp"
+      echo "ERROR: no pude respaldar $f" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+    mode=$(stat -c %a "$f" 2>/dev/null || echo 644)
+    chmod "$mode" "$tmp" 2>/dev/null || chmod 644 "$tmp" 2>/dev/null
+    if ! mv -f "$tmp" "$f"; then
+      rm -f "$tmp"
+      echo "ERROR: no pude instalar $f" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+    say "recortado: $f ($secs) respaldo ${bak##*/}"
+    log "recortado $f ($secs) respaldo $bak"
+    mod=$(basename "$f" .ko | tr '-' '_')
+    if lsmod 2>/dev/null | awk '{print $1}' | grep -qx "$mod"; then
+      say "  aviso: $mod esta cargado; en memoria sigue el codigo viejo hasta reiniciar"
+    fi
+  done
+done
+
+if [ "$CHECK" = 1 ]; then
+  say "comprobacion: $n modulos, $dirty con .BTF, $clean limpios"
+  [ "$dirty" -eq 0 ] && exit 0
+  exit 1
+fi
+say "resultado: $n modulos, $dirty recortados, $clean ya limpios, $failed fallos"
+[ "$failed" -eq 0 ] || exit 3
+exit 0

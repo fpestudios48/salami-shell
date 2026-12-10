@@ -24,9 +24,20 @@ miniatura() {
     base=$(echo "$base" | sed 's/\.[^.]*$//')
     mt=$(stat -c %Y "$f" 2>/dev/null)
     [ -n "$mt" ] || mt=0
-    t="$THUMBS/$base-$mt.jpg"
-    if [ ! -f "$t" ] && command -v magick >/dev/null 2>&1; then
-        setsid sh -c "magick '$f' -auto-orient -resize 1400x1400 -quality 88 '$t' >/dev/null 2>&1" </dev/null >/dev/null 2>&1 &
+    if command -v magick >/dev/null 2>&1; then
+        t="$THUMBS/$base-$mt.jpg"
+        if [ ! -f "$t" ]; then
+            # Rutas como argumentos posicionales: un nombre con una comilla simple no
+            # puede romper el sh -c ni colar comandos.
+            setsid sh -c 'magick "$1" -auto-orient -resize 1400x1400 -quality 88 "$2" >/dev/null 2>&1' _ "$f" "$t" </dev/null >/dev/null 2>&1 &
+        fi
+    else
+        # En el movil NO hay ImageMagick: miniatura BMP propia con bmp-thumb (factor 4).
+        # Sin esto la galeria pinta BMP de 9 MB a pelo y va a tirones (2026-12-10).
+        t="$THUMBS/$base-$mt.bmp"
+        if [ ! -f "$t" ] && [ -x /usr/local/bin/bmp-thumb ]; then
+            /usr/local/bin/bmp-thumb "$f" "$t" 4 >/dev/null 2>&1 || rm -f "$t"
+        fi
     fi
     if [ -f "$t" ]; then printf '%s' "$t"; else printf '%s' "$f"; fi
 }

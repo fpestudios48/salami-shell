@@ -1,0 +1,96 @@
+#!/bin/sh
+# salami-foto-agc: foto con exposicion automatica (2026-12-09).
+#
+# Orden de palancas, medido en el IMX890 bajo mainline (ver CAMARA-SENAL-2026-12-09.md):
+#   1) lineas de integracion: lineales y gratis, hasta VTS-22;
+#   2) VTS subiendo `vertical_blanking`: mas tiempo de frame, hasta 18x mas luz (a costa de fps);
+#   3) `digital_gain` <= 4: multiplica la senal, pero a 16x el banding de fila se multiplica por 7,8;
+#   4) nunca `analogue_gain` (0x0204): todo su rango da +6,4 %, es un no-op.
+#
+# Guarda el MEJOR intento (el mas cercano al objetivo), no el ultimo: con luz que se mueve
+# (antorcha que decae) la busqueda oscila, y la foto tiene que corresponder a los numeros.
+#
+# Uso: salami-foto-agc [-o salida.jpg] [-T objetivo_p999] [-g max_dgain] [-v vblank_max] [-i intentos] [-q]
+set -u
+CQ=/usr/local/bin/camquality
+CTL=/usr/bin/v4l2-ctl
+RW=/usr/local/bin/raw10jpg
+SD=${SALAMI_SUBDEV:-/dev/v4l-subdev30}
+D=/home/campo/agc
+OUT=/home/Pictures/ultima.bmp
+JPG=0
+TGT=700
+GMAX=4
+VMAX=60000
+INTENTOS=6
+QUIET=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) OUT=$2; shift 2 ;;
+    -T) TGT=$2; shift 2 ;;
+    -g) GMAX=$2; shift 2 ;;
+    -v) VMAX=$2; shift 2 ;;
+    -i) INTENTOS=$2; shift 2 ;;
+    -j) JPG=1; shift ;;
+    -q) QUIET=1; shift ;;
+    -h|*) echo "uso: $0 [-o salida.jpg] [-T objetivo] [-g max_dgain] [-v vblank_max] [-i intentos] [-q]"; exit 2 ;;
+  esac
+done
+say() { [ "$QUIET" = 1 ] || echo "$*"; }
+mkdir -p "$D" /home/log
+LOG=/home/log/salami-foto-agc.log
+p999() { sed -n 's/.*p999=\([0-9]*\).*/\1/p' | head -1; }
+expmax() { $CTL -d "$SD" --list-ctrls 2>/dev/null | awk '/exposure/{for(i=1;i<=NF;i++) if($i ~ /^max=/){sub("max=","",$i); print $i; exit}}'; }
+vbl=380; gain=1; exp=3400; intento=0
+BEST_P=-1; BEST_RAW=""; BEST_EXP=0; BEST_VBL=0; BEST_GAIN=0
+$CTL -d "$SD" -c vertical_blanking=$vbl >/dev/null 2>&1
+while [ "$intento" -lt "$INTENTOS" ]; do
+  intento=$((intento + 1))
+  EM=$(expmax); [ -n "$EM" ] || EM=3430
+  [ "$exp" -gt "$EM" ] && exp=$EM
+  [ "$exp" -lt 8 ] && exp=8
+  $CTL -d "$SD" -c digital_gain=$gain >/dev/null 2>&1
+  $CQ -e "$exp" -b "$vbl" -g 0 -n 4 -k 3 -w 1 -o "$D" >/dev/null 2>&1 || { say "error: camquality"; exit 3; }
+  RAW=$D/e$exp-g0.raw
+  [ -s "$RAW" ] || { say "error: sin raw"; exit 3; }
+  P=$($CQ -f "$RAW" 2>/dev/null | p999); [ -n "$P" ] || P=0; [ "$P" -lt 65 ] && P=65
+  echo "$(date -Is) intento=$intento exp=$exp vbl=$vbl dgain=$gain p999=$P objetivo=$TGT" >>"$LOG"
+  say "intento $intento: exp=$exp vbl=$vbl dgain=$gain -> p99.9=$P (objetivo $TGT)"
+  # Mejor = mas cerca del objetivo; a igualdad (escena sin luz) gana la exposicion mas larga,
+  # que es la que mas informacion recoge.
+  if [ "$BEST_P" -lt 0 ] || { [ "$P" -gt "$BEST_P" ] && [ "$P" -le $((TGT * 110 / 100)) ]; } || { [ "$P" -eq "$BEST_P" ] && [ "$exp" -gt "$BEST_EXP" ]; } || [ "$P" -gt $((BEST_P * 115 / 100)) ] && [ "$P" -le $((TGT * 110 / 100)) ]; then
+    BEST_P=$P; BEST_RAW="$D/best-$exp-g$gain.raw"; cp -f "$RAW" "$BEST_RAW"; BEST_EXP=$exp; BEST_VBL=$vbl; BEST_GAIN=$gain
+  fi
+  if [ "$P" -ge $((TGT * 85 / 100)) ] && [ "$P" -le $((TGT * 110 / 100)) ]; then BEST_P=$P; BEST_RAW="$D/best-$exp-g$gain.raw"; cp -f "$RAW" "$BEST_RAW"; BEST_EXP=$exp; BEST_VBL=$vbl; BEST_GAIN=$gain; break; fi
+  if [ "$P" -lt $((TGT * 85 / 100)) ]; then
+    if [ "$exp" -lt "$EM" ]; then
+      N=$((exp * TGT / P)); [ "$N" -gt "$EM" ] && N=$EM; [ "$N" -le "$exp" ] && N=$EM; exp=$N
+    elif [ "$vbl" -lt "$VMAX" ]; then
+      vbl=$((vbl * 4)); [ "$vbl" -gt "$VMAX" ] && vbl=$VMAX
+      $CTL -d "$SD" -c vertical_blanking=$vbl >/dev/null 2>&1
+      EM2=$(expmax); [ -n "$EM2" ] || EM2=$EM; exp=$EM2
+    elif [ "$gain" -lt "$GMAX" ]; then
+      ratio=$((TGT * 100 / P)); gain=$((gain * ratio / 100 + 1)); [ "$gain" -gt "$GMAX" ] && gain=$GMAX
+    else
+      break
+    fi
+  else
+    N=$((exp * TGT / P)); [ "$N" -lt 8 ] && N=8; exp=$N
+  fi
+done
+$CTL -d "$SD" -c digital_gain=1 >/dev/null 2>&1
+[ -n "$BEST_RAW" ] || { say "error: sin captura valida"; exit 3; }
+CCM=""
+[ -s /usr/local/share/salami/ccm-dia.txt ] && CCM="-m $(cat /usr/local/share/salami/ccm-dia.txt)"
+LSC=""
+[ -s /usr/local/share/salami/lsc-grid.txt ] && LSC="-L /usr/local/share/salami/lsc-grid.txt"
+TMPB=/tmp/salami-agc.bmp; TMPB2=/tmp/salami-agc-rot.bmp
+if ! /usr/local/bin/raw10color "$BEST_RAW" "$TMPB" 4096 3072 2 $CCM $LSC -d -C -S 0.35 >/dev/null 2>&1; then say "error: raw10color"; exit 4; fi
+ROTF=${SALAMI_ROT_FOTO:-$(/usr/local/bin/salami-rotacion-foto 2>/dev/null)}
+case "$ROTF" in 0|90|-90|180) ;; *) ROTF=-90 ;; esac
+if [ "$ROTF" != 0 ] && python3 /usr/local/bin/rotate24 "$TMPB" "$TMPB2" "$ROTF" >/dev/null 2>&1; then mv -f "$TMPB2" "$TMPB"; fi
+mv -f "$TMPB" "$OUT" || { say "error: no puedo escribir $OUT"; exit 4; }
+if [ "$JPG" = 1 ]; then $RW "$BEST_RAW" "${OUT%.bmp}.jpg" 4096 3072 92 >/dev/null 2>&1 || true; fi
+echo "$(date -Is) FOTO exp=$BEST_EXP vbl=$BEST_VBL dgain=$BEST_GAIN p999=$BEST_P -> $OUT ($(wc -c <"$OUT") B)" >>"$LOG"
+say "foto: $OUT (exp=$BEST_EXP, vbl=$BEST_VBL, digital_gain=$BEST_GAIN, p99.9=$BEST_P)"
+echo "$OUT"

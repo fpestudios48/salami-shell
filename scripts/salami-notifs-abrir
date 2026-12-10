@@ -1,4 +1,5 @@
 #!/bin/sh
 # salami-notifs-abrir: abre la pagina de Notificaciones de la shell.
 [ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+/usr/local/bin/salami-cerrar-swaync >/dev/null 2>&1
 exec /usr/local/bin/salami-ui eventos

@@ -1,7 +1,11 @@
 #!/bin/sh
+# traza de gestos (2026-12-10)
+{ echo "$(date -Is) salami-ventanas" >> /home/log/salami-gestos.log; } 2>/dev/null
+# Retorno haptico del gesto (hardware verificado el 2026-12-09).
+[ -x /usr/local/bin/salami-vibra ] && /usr/local/bin/salami-vibra 25 >/dev/null 2>&1 &
 # salami-ventanas: abre el conmutador QML de ventanas.
 # shellcheck source=/dev/null
 [ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
-pkill -USR1 wvkbd-mobintl 2>/dev/null
+pkill -USR1 wvkbd-salami 2>/dev/null || pkill -USR1 wvkbd-mobintl 2>/dev/null
 /usr/local/bin/salami-ventanas-list >/dev/null 2>&1
 exec /usr/local/bin/salami-ui ventanas

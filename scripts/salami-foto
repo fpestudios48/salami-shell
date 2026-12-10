@@ -1,7 +1,25 @@
 #!/bin/sh
 # salami-foto: captura una foto del sensor principal (IMX890 por C-PHY) y genera un BMP.
-LOG=/tmp/salami-foto.log
+# Log persistente: /home/log si existe (asi sobrevive a reinicios y se puede
+# revisar por SSH); /tmp como respaldo si /home no esta montado.
+if mkdir -p /home/log 2>/dev/null && [ -w /home/log ]; then
+    LOG=/home/log/salami-foto.log
+else
+    LOG=/tmp/salami-foto.log
+fi
 OUT=/home/Pictures/ultima.bmp
+# Rotacion de la foto (grados), igual que salami-snapshot: manda el transform
+# efectivo de la pantalla (salami-rotacion-foto), que es lo que aplica la vista
+# previa. Orden: SALAMI_ROT_FOTO > /etc/salami-rotacion-foto > pantalla > -90.
+ROTF=${SALAMI_ROT_FOTO:-$(cat /etc/salami-rotacion-foto 2>/dev/null)}
+case "$ROTF" in
+    0|90|-90|180) ;;
+    *) ROTF=$(/usr/local/bin/salami-rotacion-foto 2>/dev/null)
+       case "$ROTF" in 0|90|-90|180) ;; *) ROTF=-90 ;; esac
+# Medido con el dueno (2026-12-10): la foto sale un paso a la DERECHA respecto a lo que
+# se ve en la vista previa, asi que se le aplica un giro mas a la izquierda.
+case "$ROTF" in -90) ROTF_FOTO=180 ;; 0) ROTF_FOTO=-90 ;; 90) ROTF_FOTO=0 ;; 180) ROTF_FOTO=90 ;; *) ROTF_FOTO=-90 ;; esac ;;
+esac
 mkdir -p /home/Pictures
 exec 2>>"$LOG"
 echo "== $(date -Is) captura" >>"$LOG"
@@ -47,8 +65,30 @@ if [ "${SALAMI_AF:-1}" = 1 ] && [ -x /usr/local/bin/afavg ]; then
     sleep 1
     if [ -n "$POS" ]; then echo "af: posicion elegida $POS" >>"$LOG"; else echo "af: sin posicion util" >>"$LOG"; fi
 fi
+# Si se acaba de parar la vista previa, el driver tarda un momento en soltar
+# /dev/video6 y la captura falla con VIDIOC_REQBUFS -EBUSY. Esperar a que no
+# quede ningun proceso con el dispositivo abierto (fallo observado 2026-12-09).
+espera_video_libre() {
+    _i=0
+    while [ "$_i" -lt 20 ]; do
+        _busy=0
+        for _p in /proc/[0-9]*; do
+            for _f in "$_p"/fd/*; do
+                case "$(readlink "$_f" 2>/dev/null)" in
+                    *video6*) _busy=1; break ;;
+                esac
+            done
+            [ "$_busy" = 1 ] && break
+        done
+        [ "$_busy" = 0 ] && return 0
+        _i=$((_i + 1)); sleep 0.5
+    done
+    echo "aviso: /dev/video6 sigue ocupado por otro proceso" >>"$LOG"
+    return 1
+}
+espera_video_libre
+sleep 1
 for INTENTO in 1 2 3; do
-    [ "$AFOK" = 1 ] && { CAPTURA_OK=1; break; }
     pkill -x raw10preview 2>/dev/null
     killall salami-cam-raw 2>/dev/null
     sleep 1
@@ -105,7 +145,7 @@ RAW=/tmp/foto.raw
 JPG=/home/Pictures/ultima.jpg
 JPG_OK=0
 if [ -x /usr/local/bin/raw10jpg ]; then
-    if /usr/local/bin/raw10jpg "$RAW" "$JPG" 4096 3072 ${SALAMI_JPEG_Q:-92} -90 >>"$LOG" 2>&1; then
+    if /usr/local/bin/raw10jpg "$RAW" "$JPG" 4096 3072 ${SALAMI_JPEG_Q:-92} "$ROTF" >>"$LOG" 2>&1; then
         JPG_OK=1
         cp -f "$JPG" "/home/Pictures/foto-$STAMP.jpg" 2>/dev/null || true
     else
@@ -118,14 +158,22 @@ if [ "${SALAMI_KEEP_BMP:-0}" = 1 ] || [ "$JPG_OK" != 1 ]; then
         if [ -s /usr/local/share/salami/tone-turbo.txt ]; then
             TONEARG="--tone /usr/local/share/salami/tone-turbo.txt"
         fi
-        if ! /usr/local/bin/raw10pipe "$RAW" "$OUT.orig" 4096 3072 --awb --ae --denoise 10 $TONEARG >>"$LOG" 2>&1; then
-            echo "fallo raw10pipe, uso raw10bmp" >>"$LOG"
+        CCM=""; [ -s /usr/local/share/salami/ccm-dia.txt ] && CCM="-m $(cat /usr/local/share/salami/ccm-dia.txt)"
+LSC=""; [ -s /usr/local/share/salami/lsc-grid.txt ] && LSC="-L /usr/local/share/salami/lsc-grid.txt"
+        if ! /usr/local/bin/raw10color "$RAW" "$OUT.orig" 4096 3072 2 $CCM $LSC -d -C -S 0.35 >>"$LOG" 2>&1; then
+            echo "fallo raw10color principal, uso otro" >>"$LOG"
             /usr/local/bin/raw10bmp "$RAW" "$OUT.orig" 4096 3072 2 >>"$LOG" 2>&1 || { echo "fallo conversion" >>"$LOG"; exit 4; }
         fi
     else
         /usr/local/bin/raw10bmp "$RAW" "$OUT.orig" 4096 3072 2 >>"$LOG" 2>&1 || { echo "fallo conversion" >>"$LOG"; exit 4; }
     fi
-    if python3 /usr/local/bin/rotate24 "$OUT.orig" "$OUT" -90 >>"$LOG" 2>&1; then rm -f "$OUT.orig"; else mv -f "$OUT.orig" "$OUT"; fi
+    if [ "$ROTF" = 0 ]; then
+        mv -f "$OUT.orig" "$OUT"
+    elif python3 /usr/local/bin/rotate24 "$OUT.orig" "$OUT" "$ROTF" >>"$LOG" 2>&1; then
+        rm -f "$OUT.orig"
+    else
+        mv -f "$OUT.orig" "$OUT"
+    fi
     [ -x /usr/local/bin/bmp-sanear ] && /usr/local/bin/bmp-sanear "$OUT" "$OUT.san" >>"$LOG" 2>&1 && mv -f "$OUT.san" "$OUT"
     cp -f "$OUT" "/home/Pictures/foto-$STAMP.bmp" 2>/dev/null || true
 fi

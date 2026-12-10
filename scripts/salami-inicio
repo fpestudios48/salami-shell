@@ -1,4 +1,8 @@
 #!/bin/sh
+# traza de gestos (2026-12-10)
+{ echo "$(date -Is) salami-inicio" >> /home/log/salami-gestos.log; } 2>/dev/null
+# Retorno haptico del gesto (hardware verificado el 2026-12-09).
+[ -x /usr/local/bin/salami-vibra ] && /usr/local/bin/salami-vibra 25 >/dev/null 2>&1 &
 # salami-inicio: vuelve al inicio (cuadricula de apps) y cierra capas
 # (prototipo SALAMI 2026-12-02; ver PROTOTIPO-2026-12-02.md)
 # shellcheck source=/dev/null

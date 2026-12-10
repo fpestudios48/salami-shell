@@ -37,7 +37,7 @@ aplicar() {
         sed "s/@ACCENT@/#$(hex "$C")/g" "$TPL" > /root/.config/swaync/style.css.tmp 2>/dev/null && mv -f /root/.config/swaync/style.css.tmp /root/.config/swaync/style.css
         command -v swaync-client >/dev/null 2>&1 && timeout 2 swaync-client -rs >/dev/null 2>&1 || true
     fi
-    pkill -x wvkbd-mobintl 2>/dev/null || true
+    pkill -x wvkbd-salami 2>/dev/null || pkill -x wvkbd-mobintl 2>/dev/null || true
 }
 
 case "$1" in

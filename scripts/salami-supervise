@@ -10,6 +10,7 @@ if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then
     exit 0
 fi
 echo $$ > "$PIDF" 2>/dev/null
+trap 'rm -f "$PIDF"' EXIT INT TERM
 
 # Entorno de Wayland: sin WAYLAND_DISPLAY, Qt intenta xcb y aborta.
 export WAYLAND_DISPLAY=""

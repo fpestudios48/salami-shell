@@ -11,7 +11,6 @@ printf "A|Terminal|T|/usr/local/bin/salami-terminal\n" >> "$TMP"
 printf "A|Ventanas|V|/usr/local/bin/salami-ventanas\n" >> "$TMP"
 printf "A|Panel|P|/usr/local/bin/salami-panel\n" >> "$TMP"
 printf "A|Teclado|T|/usr/local/bin/salami-teclado\n" >> "$TMP"
-printf "A|Rotar|R|/usr/local/bin/salami-rotar invertir\n" >> "$TMP"
 
 for f in "$DESK"/*.desktop; do
     [ -f "$f" ] || continue

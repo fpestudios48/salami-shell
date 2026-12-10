@@ -7,6 +7,10 @@ for cand in "/lib/modules/$(uname -r)/extra/cam" "/lib/modules/$(uname -r)/extra
     [ -f "$cand/qcom-camss.ko" ] && M="$cand" && break
 done
 [ -z "$M" ] && { echo "sin modulos de camara" >>"$LOG"; exit 2; }
+# Red de seguridad BTF: un .ko recien instalado puede traer el .BTF que este kernel
+# rechaza ('failed to validate module ... BTF: -22') y el modulo no cargaria. El
+# arreglo es idempotente y deja respaldo; si ya esta limpio no toca nada.
+[ -x /usr/local/bin/salami-cam-nobtf ] && /usr/local/bin/salami-cam-nobtf --quiet "$M" >>"$LOG" 2>&1
 for m in videobuf2-common videobuf2-memops videobuf2-dma-sg videobuf2-v4l2; do
     [ -f "$M/$m.ko" ] && insmod "$M/$m.ko" 2>>"$LOG"
 done

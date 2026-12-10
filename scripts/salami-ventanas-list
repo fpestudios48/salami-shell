@@ -6,10 +6,11 @@ import json, os, subprocess, glob
 env = dict(os.environ)
 env.setdefault("XDG_RUNTIME_DIR", "/run/user/0")
 if not env.get("WAYLAND_DISPLAY"):
-    w = sorted(glob.glob("/run/user/0/wayland-*"))
+    runtime = env["XDG_RUNTIME_DIR"]
+    w = sorted(glob.glob(runtime + "/wayland-*"))
     if w: env["WAYLAND_DISPLAY"] = os.path.basename(w[0])
 if not env.get("SWAYSOCK"):
-    s = sorted(glob.glob("/run/user/0/sway-ipc.*"))
+    s = sorted(glob.glob(runtime + "/sway-ipc.*"))
     if s: env["SWAYSOCK"] = s[0]
 try:
     t = json.loads(subprocess.check_output(["swaymsg", "-t", "get_tree"], env=env, timeout=4))

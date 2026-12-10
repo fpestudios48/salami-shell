@@ -1,0 +1,37 @@
+#!/bin/sh
+# salami-rotacion-foto: imprime el angulo (0, 90, -90, 180) con el que hay que
+# orientar la imagen de la camara (vista previa Y foto) para que coincida con la
+# pantalla. Lo usan salami-snapshot, salami-foto y Camara.qml a la vez, asi la
+# foto sale siempre como se ve en la vista previa.
+#
+# Fuente de verdad: el transform EFECTIVO de la salida (swaymsg get_outputs).
+# El bucket del acelerometro se descarto el 2026-12-09: con la camara horizontal
+# (pitch ~0) confundia la pose vertical con una lateral y la foto salia girada
+# 90/180 grados respecto a la vista previa (que seguia en -90).
+#
+# Correspondencia (la misma que usa la UI para el contenido vertical):
+#   transform normal -> -90   (vertical normal, valor historico verificado)
+#   transform 90     -> 0
+#   transform 180    -> 90
+#   transform 270    -> 180
+# Sin sesion sway se usa la rotacion guardada (0..3) y, si tampoco, -90.
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+
+TRANS=$(swaymsg -t get_outputs 2>/dev/null | sed -n 's/^[[:space:]]*"transform": "\([a-zA-Z0-9]*\)",*$/\1/p' | head -1)
+case "$TRANS" in
+    90) ANG=0 ;;
+    180) ANG=90 ;;
+    270) ANG=180 ;;
+    normal) ANG=-90 ;;
+    *)
+        R=$(cat /root/.config/salami/rotacion 2>/dev/null || echo 0)
+        case "$R" in
+            1) ANG=0 ;;
+            2) ANG=90 ;;
+            3) ANG=180 ;;
+            *) ANG=-90 ;;
+        esac ;;
+esac
+echo "$ANG"

@@ -2,6 +2,17 @@
 # salami-eventos: abre la pagina de eventos/notificaciones.
 # shellcheck source=/dev/null
 [ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+# Antirrebote: un mismo deslizamiento puede llegar varias veces seguidas (medido 2026-12-10:
+# 8 llamadas en 20 s con el dedo arrastrando) y cada una alternaba la pagina, dando saltos.
+STAMP=/tmp/salami-gesto.stamp; AHORA=$(date +%s)
+if [ -s "$STAMP" ]; then ULT=$(cat "$STAMP" 2>/dev/null); [ -n "$ULT" ] && [ $((AHORA - ULT)) -lt 2 ] && exit 0; fi
+echo "$AHORA" > "$STAMP"
+# El centro de notificaciones de swaync es una capa del compositor: si estaba abierto
+# se pinta ENCIMA de nuestra pagina y parece que hay dos paneles a la vez (2026-12-09).
+swaync-client -cp >/dev/null 2>&1
+{ echo "$(date -Is) salami-eventos" >> /home/log/salami-gestos.log; } 2>/dev/null
+# Retorno haptico del gesto (hardware verificado el 2026-12-09).
+[ -x /usr/local/bin/salami-vibra ] && /usr/local/bin/salami-vibra 25 >/dev/null 2>&1 &
 pkill -USR1 wvkbd-salami 2>/dev/null
 if [ -x /usr/local/bin/salami-ui ] && [ -f /usr/local/share/salami/ui/Eventos.qml ]; then
     exec /usr/local/bin/salami-ui eventos

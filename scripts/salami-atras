@@ -9,6 +9,19 @@ import os
 import subprocess
 import sys
 
+# Traza del gesto y retorno haptico (2026-12-10). Va aqui, en Python: este script no es sh.
+try:
+    import datetime as _dt
+    with open("/home/log/salami-gestos.log", "a") as _f:
+        _f.write(_dt.datetime.now().isoformat(timespec="seconds") + " salami-atras\n")
+except Exception:
+    pass
+try:
+    subprocess.Popen(["/usr/local/bin/salami-vibra", "25"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except Exception:
+    pass
+
 ENTORNO = dict(os.environ)
 ENTORNO.setdefault("XDG_RUNTIME_DIR", "/run/user/0")
 ENTORNO.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/0/bus")

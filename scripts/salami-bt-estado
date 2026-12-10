@@ -1,0 +1,32 @@
+#!/bin/sh
+# salami-bt-estado: publica el estado del adaptador Bluetooth en /run.
+# Formato: mac|nombre|encendido|visible|emparejable
+#   mac        direccion del controlador segun bluetoothctl (puede ser invalida:
+#              el firmware wcn7850 no siempre trae la direccion de fabrica)
+#   nombre     Alias del adaptador
+#   encendido  yes/no
+#   visible    Discoverable yes/no
+#   emparejable Pairable yes/no
+# Lo lee la pagina Bluetooth (y la fila de Ajustes) para poder ensenar la MAC,
+# que este kernel no expone en /sys/class/bluetooth/hci0/address.
+# Uso: salami-bt-estado    (sin argumentos; sale 0 si hay adaptador, 2 si no)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+OUT=/run/salami-bt-adaptador
+if ! command -v bluetoothctl >/dev/null 2>&1 || [ ! -e /sys/class/bluetooth/hci0 ]; then
+    printf '?|?|no|no|no\n' > "$OUT.tmp" 2>/dev/null && mv -f "$OUT.tmp" "$OUT" 2>/dev/null
+    exit 2
+fi
+S=$(bluetoothctl show 2>/dev/null)
+MAC=$(printf '%s\n' "$S" | sed -n 's/^Controller \([^ ]*\).*/\1/p' | head -1)
+NOM=$(printf '%s\n' "$S" | sed -n 's/^[[:space:]]*Alias:[[:space:]]*//p' | head -1)
+POW=$(printf '%s\n' "$S" | sed -n 's/^[[:space:]]*Powered:[[:space:]]*//p' | head -1)
+DIS=$(printf '%s\n' "$S" | sed -n 's/^[[:space:]]*Discoverable:[[:space:]]*//p' | head -1)
+PAI=$(printf '%s\n' "$S" | sed -n 's/^[[:space:]]*Pairable:[[:space:]]*//p' | head -1)
+[ -n "$MAC" ] || MAC=?
+[ -n "$NOM" ] || NOM=?
+[ -n "$POW" ] || POW=no
+[ -n "$DIS" ] || DIS=no
+[ -n "$PAI" ] || PAI=no
+printf '%s|%s|%s|%s|%s\n' "$MAC" "$NOM" "$POW" "$DIS" "$PAI" > "$OUT.tmp" 2>/dev/null \
+    && mv -f "$OUT.tmp" "$OUT" 2>/dev/null
+exit 0
