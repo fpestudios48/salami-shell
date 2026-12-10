@@ -37,28 +37,34 @@ Item {
     }
 
     Grid {
+        id: rejilla
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 * raiz.esc; topMargin: 80 * raiz.esc }
         columns: 2; columnSpacing: 12 * raiz.esc; rowSpacing: 12 * raiz.esc
+        // Horizontal (2026-12-10): la rejilla ocupa la altura util y las cuatro tarjetas se
+        // reparten en dos filas iguales. Con las alturas fijas de vertical (170/130) la pagina
+        // dejaba vacios los dos tercios de abajo en 2412x1080 (captura de las 17:40).
+        height: raiz.horizontal ? (raiz.height - 80 * raiz.esc - 22 * raiz.esc) : implicitHeight
+        readonly property real altoFila: raiz.horizontal ? (height - rowSpacing) / 2 : 0
         Rectangle {
-            width: (parent.width - 12 * raiz.esc) / 2; height: 170 * raiz.esc; radius: 24 * raiz.esc
+            width: (parent.width - 12 * raiz.esc) / 2; height: raiz.horizontal ? rejilla.altoFila : 170 * raiz.esc; radius: 24 * raiz.esc
             gradient: Gradient { GradientStop { position: 0; color: "#40ffffff" } GradientStop { position: 0.15; color: "#2e14202e" } GradientStop { position: 1; color: "#260e1722" } }
             border.color: raiz.borde; border.width: 1
             Column { anchors.centerIn: parent; spacing: 2; Text { text: raiz.t("Batería", "Battery"); color: raiz.suave; font.pixelSize: 14 * raiz.esc } Text { text: raiz.cap + " %"; color: "#ffffff"; font.pixelSize: 46 * raiz.esc; font.weight: Font.Light } Text { text: raiz.est; color: raiz.suave; font.pixelSize: 13 * raiz.esc } }
         }
         Rectangle {
-            width: (parent.width - 12 * raiz.esc) / 2; height: 170 * raiz.esc; radius: 24 * raiz.esc
+            width: (parent.width - 12 * raiz.esc) / 2; height: raiz.horizontal ? rejilla.altoFila : 170 * raiz.esc; radius: 24 * raiz.esc
             gradient: Gradient { GradientStop { position: 0; color: "#40ffffff" } GradientStop { position: 0.15; color: "#2e14202e" } GradientStop { position: 1; color: "#260e1722" } }
             border.color: raiz.borde; border.width: 1
             Column { anchors.centerIn: parent; spacing: 6; Text { text: raiz.t("Temperatura", "Temperature"); color: raiz.suave; font.pixelSize: 14 * raiz.esc } Text { text: raiz.temp + " C"; color: "#ffffff"; font.pixelSize: 34 * raiz.esc } Text { text: raiz.t("Salud: ", "Health: ") + raiz.salud; color: raiz.suave; font.pixelSize: 12 * raiz.esc } }
         }
         Rectangle {
-            width: (parent.width - 12 * raiz.esc) / 2; height: 130 * raiz.esc; radius: 24 * raiz.esc
+            width: (parent.width - 12 * raiz.esc) / 2; height: raiz.horizontal ? rejilla.altoFila : 130 * raiz.esc; radius: 24 * raiz.esc
             gradient: Gradient { GradientStop { position: 0; color: "#40ffffff" } GradientStop { position: 0.15; color: "#2e14202e" } GradientStop { position: 1; color: "#260e1722" } }
             border.color: raiz.borde; border.width: 1
             Column { anchors.centerIn: parent; spacing: 4; Text { text: raiz.t("Tensión", "Voltage"); color: raiz.suave; font.pixelSize: 14 * raiz.esc } Text { text: raiz.volt + " V"; color: "#ffffff"; font.pixelSize: 28 * raiz.esc } }
         }
         Rectangle {
-            width: (parent.width - 12 * raiz.esc) / 2; height: 130 * raiz.esc; radius: 24 * raiz.esc
+            width: (parent.width - 12 * raiz.esc) / 2; height: raiz.horizontal ? rejilla.altoFila : 130 * raiz.esc; radius: 24 * raiz.esc
             gradient: Gradient { GradientStop { position: 0; color: "#40ffffff" } GradientStop { position: 0.15; color: "#2e14202e" } GradientStop { position: 1; color: "#260e1722" } }
             border.color: raiz.borde; border.width: 1
             Column { anchors.centerIn: parent; spacing: 4; Text { text: raiz.t("Corriente", "Current"); color: raiz.suave; font.pixelSize: 14 * raiz.esc } Text { text: raiz.cur + " mA"; color: "#ffffff"; font.pixelSize: 28 * raiz.esc } }

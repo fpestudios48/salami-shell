@@ -74,6 +74,9 @@ Item {
         text: raiz.t("NOTIFICACIONES", "NOTIFICATIONS"); color: raiz.acento; font.pixelSize: 13 * raiz.esc; font.letterSpacing: 4 * raiz.esc
     }
     Text {
+        // En horizontal y sin avisos el estado vacio es la tarjeta de abajo: este contador
+        // repetiria el mismo texto en la esquina (captura de las 17:40).
+        visible: raiz.notifs.length > 0 || !raiz.horizontal
         anchors { left: parent.left; top: parent.top; topMargin: 138 * raiz.esc; leftMargin: 22 * raiz.esc }
         text: raiz.notifs.length === 0 ? raiz.t("Sin notificaciones", "No notifications") : (raiz.notifs.length + raiz.t(raiz.notifs.length === 1 ? " notificacion" : " notificaciones", raiz.notifs.length === 1 ? " notification" : " notifications"))
         color: raiz.texto; font.pixelSize: 22 * raiz.esc; font.weight: Font.Light
@@ -115,8 +118,27 @@ Item {
         }
     }
 
+    // Horizontal (2026-12-10): sin avisos, una tarjeta centrada en el area de la lista. Antes
+    // el aviso flotaba solo en mitad de la pantalla y el resto quedaba negro.
+    Item {
+        id: areaVacia
+        visible: raiz.horizontal && raiz.notifs.length === 0
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: 178 * raiz.esc; bottomMargin: 46 * raiz.esc }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(720 * raiz.esc, areaVacia.width - 44 * raiz.esc); height: 200 * raiz.esc
+            radius: 20 * raiz.esc
+            color: Qt.rgba(0.04, 0.07, 0.06, 0.55)
+            border.color: Qt.rgba(raiz.acento.r, raiz.acento.g, raiz.acento.b, 0.25); border.width: 1
+            Column { anchors.centerIn: parent; spacing: 10 * raiz.esc
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: raiz.t("Sin notificaciones", "No notifications"); color: raiz.texto; font.pixelSize: 20 * raiz.esc; font.weight: Font.Light }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: raiz.t("Aqui aparecen los avisos de la shell", "Shell notifications appear here"); color: raiz.suave; font.pixelSize: 12 * raiz.esc }
+            }
+        }
+    }
+
     Text {
-        visible: raiz.notifs.length === 0
+        visible: raiz.notifs.length === 0 && !raiz.horizontal
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 300 * raiz.esc }
         text: raiz.t("Aqui aparecen los avisos de la shell", "Shell notifications appear here"); color: raiz.suave; font.pixelSize: 12 * raiz.esc
     }

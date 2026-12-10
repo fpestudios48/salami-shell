@@ -65,7 +65,9 @@ Item {
         // En horizontal la lista se centra con un ancho comodo (720 unidades de diseno) en vez de
         // estirarse a 2412 px, que dejaba filas imposibles de leer.
         readonly property real centrado: raiz.horizontal ? Math.max(0, (raiz.width - 720 * raiz.esc) / 2) : 0
-        anchors { left: parent.left; right: parent.right; leftMargin: centrado; rightMargin: centrado; top: cabecera.bottom; bottom: parent.bottom; bottomMargin: 46 * raiz.esc; topMargin: 14 * raiz.esc }
+        // 64 y no 46: la barra Cerrar mide 44 y es translucida; con 46 la ultima fila quedaba
+        // pegada (y visible por debajo) de la barra en 2412x1080 (captura de las 17:40).
+        anchors { left: parent.left; right: parent.right; leftMargin: centrado; rightMargin: centrado; top: cabecera.bottom; bottom: parent.bottom; bottomMargin: 64 * raiz.esc; topMargin: 14 * raiz.esc }
         contentWidth: width; contentHeight: col.height + 30 * raiz.esc; clip: true; boundsBehavior: Flickable.StopAtBounds
         Column { id: col; x: 22 * raiz.esc; width: parent.width - 44 * raiz.esc; spacing: 2 * raiz.esc
             Text { text: raiz.t("PANTALLA", "DISPLAY"); color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 6 * raiz.esc }
