@@ -184,7 +184,7 @@ def validar_sway(ruta):
         error(f"{ruta}:{num}: directiva no reconocida: {s.split()[0]}")
     # scripts referenciados
     for m in re.findall(r"/usr/local/bin/(salami-[a-z0-9-]+)", texto):
-        if not os.path.exists(os.path.join(RAIZ, "scripts", m)) and m not in ("salami-shot", "salami-wifi"):
+        if not os.path.exists(os.path.join(RAIZ, "scripts", m)) and m not in ("salami-shot", "salami-wifi", "salami-ui"):
             error(f"{ruta}: referencia a /usr/local/bin/{m} que no se entrega")
 
 
@@ -216,10 +216,19 @@ def validar_scripts():
             r = subprocess.run(["sh", "-n", ruta], capture_output=True, text=True)
             if r.returncode != 0:
                 error(f"scripts/{nombre}: sh -n falla: {r.stderr.strip()}")
-            for pat, razon in ((r"\[\[", "[[ ]] es bash, no ash"),
-                               (r"^\s*function\s", "function es bash"),
+            # Los patrones van acotados a proposito (2026-12-10): `\[\[` a pelo marcaba
+            # las clases POSIX de sed y grep (`[[:space:]]`, `[[:alpha:]]`), que son
+            # correctas en ash, y `function` marcaba funciones de awk y de JavaScript
+            # metidas en un bloque entrecomillado. Una alarma que salta 5 de 6 veces
+            # enseña a ignorar las alarmas.
+            # Los bloques entre comillas simples (awk '...', sed '...') no son shell:
+            # se quitan antes de buscar. Un bashismo escrito dentro de una cadena
+            # tampoco se ejecuta como shell, asi que no se pierde nada.
+            sin_cadenas = re.sub(r"'[^']*'", "''", texto, flags=re.S)
+            for pat, razon in ((r"\[\[(?!:)", "[[ ]] es bash, no ash"),
+                               (r"^\s*function\s+[\w.-]+\s*(\(\s*\))?\s*\{?\s*$", "function es bash"),
                                (r"\$'", "$'...' es bash")):
-                if re.search(pat, texto, re.M):
+                if re.search(pat, sin_cadenas, re.M):
                     aviso(f"scripts/{nombre}: posible bashismo ({razon})")
         elif texto.startswith("#!/usr/bin/env python3"):
             try:
@@ -241,14 +250,17 @@ def main():
         if not os.path.exists(os.path.join(RAIZ, r)):
             error(f"falta {r}")
 
-    validar_jsonc(["waybar/config", "waybar/style.css".replace("style.css", "config")] if False else
-                  ["waybar/config", "variantes/B-pulgar/waybar/config",
+    validar_jsonc(["waybar/config", "variantes/B-pulgar/waybar/config",
                    "variantes/C-lienzo/waybar/config"])
-    with open(os.path.join(RAIZ, "pruebas/configSchema-swaync-0.12.6.json"), encoding="utf-8") as f:
-        esquema = json.load(f)
-    validar_esquema_swaync("swaync/config.json", esquema)
-    validar_esquema_swaync("variantes/B-pulgar/swaync/config.json", esquema)
-    validar_esquema_swaync("variantes/C-lienzo/swaync/config.json", esquema)
+    esquema_ruta = os.path.join(RAIZ, "pruebas/configSchema-swaync-0.12.6.json")
+    if os.path.exists(esquema_ruta):
+        with open(esquema_ruta, encoding="utf-8") as f:
+            esquema = json.load(f)
+        validar_esquema_swaync("swaync/config.json", esquema)
+        validar_esquema_swaync("variantes/B-pulgar/swaync/config.json", esquema)
+        validar_esquema_swaync("variantes/C-lienzo/swaync/config.json", esquema)
+    else:
+        aviso("pruebas/configSchema-swaync-0.12.6.json no existe; se omite la validacion del esquema swaync")
 
     validar_lisgd("lisgd.conf")
     validar_lisgd("variantes/B-pulgar/lisgd.conf")

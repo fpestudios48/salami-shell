@@ -52,7 +52,8 @@ remoto 'set -e
   echo "$B" > /root/.config-backup-prototipo.ultima
   killall salami-shell 2>/dev/null || true
   [ -s /run/salami-supervise.pid ] && kill "$(cat /run/salami-supervise.pid)" 2>/dev/null || true
-  rm -f /run/salami-supervise.pid /tmp/salami-shell.lock 2>/dev/null || true  mkdir -p /root/.config/waybar /root/.config/swaync /root/.config/wofi /root/.config/foot /root/.config/swaylock /root/.config/salami /usr/local/share/salami
+  rm -f /run/salami-supervise.pid /tmp/salami-shell.lock 2>/dev/null || true
+  mkdir -p /root/.config/waybar /root/.config/swaync /root/.config/wofi /root/.config/foot /root/.config/swaylock /root/.config/salami /usr/local/share/salami
   echo "backup en $B"'
 
 echo "== 2b/6 desactivar el supervisor QML (config-only)"
