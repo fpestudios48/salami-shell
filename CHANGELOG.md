@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.54.13] - 2026-12-09
+
+### Changed
+
+- Panels: one gesture opens its panel and the next gesture closes it. Notifications and the
+  control sheet never stack or replace each other, and closing the shell (Cerrar) resets the
+  open page. The resident UI now takes a startup `flock` before listening on the socket, so
+  concurrent gestures can no longer spawn a second window with mixed contents.
+
+### Fixed
+
+- Camera: preview and photo rotation now come from the effective output transform
+  (`salami-rotacion-foto`), not from the accelerometer bucket. The bucket classified the
+  horizontal camera (pitch ~0) as a side pose, so two of the four owner test photos came out
+  rotated 90/180 while the preview stayed at -90. Both paths share the new helper.
+- AWB: `salami-awb-calibrar` measures with `raw10pipe --black 64 --awb` on the neutral scene
+  and `raw10jpg` now applies the calibrated profile (it was ignored: only the preview and the
+  BMP converter read it). Without a profile the previous photo behaviour is unchanged.
+
+### Changed
+
 ## [2.54.12] - 2026-12-07
 
 ### Changed
