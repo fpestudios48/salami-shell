@@ -3,4 +3,5 @@ Description=Synchronize the salami phone clock from the host
 
 [Service]
 Type=oneshot
+# Edit ExecStart to the checkout path before enabling the unit; bin/install-timesync.sh copies it as-is.
 ExecStart=/path/to/salami/proyecto-salami/bin/salami-timesync.sh
