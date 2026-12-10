@@ -3,7 +3,10 @@ import QtQuick
 
 Item {
     id: raiz
-    property real esc: width / 432.0
+    // Horizontal (2026-12-10): con la pagina a pantalla completa la escala sale del ALTO, asi que
+    // los controles conservan el tamano de vertical en vez de agigantarse con 2412 px de ancho.
+    readonly property bool horizontal: width > height
+    property real esc: horizontal ? height / 964.0 : width / 432.0
     property string idioma: puente.idioma()
 
     function t(es, en) { return idioma === "en" ? en : es; }
@@ -63,7 +66,9 @@ Item {
 
     GridView {
         anchors { left: parent.left; right: parent.right; top: cabecera.bottom; bottom: parent.bottom; bottomMargin: 46 * raiz.esc; topMargin: 14 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
-        cellWidth: width / 3; cellHeight: cellWidth * 1.25; clip: true
+        // En horizontal caben mas columnas: la rejilla usa el ancho real y no 3 fijas.
+        readonly property int columnas: raiz.horizontal ? Math.max(3, Math.round(raiz.width / raiz.height * 3)) : 3
+        cellWidth: width / columnas; cellHeight: cellWidth * 1.25; clip: true
         model: raiz.fotos
         delegate: Item { width: GridView.view.cellWidth; height: GridView.view.cellHeight
             Rectangle { anchors.fill: parent; anchors.margins: 3 * raiz.esc; radius: 6 * raiz.esc; color: "#22000000"; border.color: "#44e8fff4"; border.width: 1; visible: modelData.tipo === "D"

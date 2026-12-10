@@ -17,6 +17,13 @@ Item {
     // La ventana esta visible: al ocultar la shell (Cerrar) se paran los
     // temporizadores de las paginas y la camara, sin cerrar el proceso.
     readonly property bool ventanaVisible: Window.window ? Window.window.visible : false
+    // Al ocultar la shell (Cerrar) se cierran tambien los paneles abiertos: la
+    // proxima apertura empieza limpia y no hereda un panel a medias. Tambien se
+    // olvida la pagina de debajo; si no, reabrir un panel volveria a una base
+    // vieja y el cierre dejaria de ser determinista.
+    onVentanaVisibleChanged: {
+        if (!ventanaVisible) { shell.modo = ""; shell.modoBase = "launcher" }
+    }
     // La UI es vertical: si la pantalla queda en horizontal, se avisa y se vuelve
     // sola a vertical (salida de emergencia si un giro deja la pantalla atrapada).
     readonly property bool horizontal: width > height
@@ -24,6 +31,22 @@ Item {
     // Tema: acento y fondo se sondean de /run; las paginas cargadas los reciben
     // por binding, sin reiniciar la UI.
     property color acento: "#7fe6c0"
+    // Paleta derivada del acento (2026-12-10): los tonos neutros no se escriben
+    // a mano en cada pagina; se calculan del acento activo para que cada tema
+    // se vea de su color. mezcla(a, b, t) devuelve a*(1-t) + b*t canal a canal
+    // y conserva el alfa de a.
+    function mezcla(a, b, t) {
+        return Qt.rgba(a.r + (b.r - a.r) * t,
+                       a.g + (b.g - a.g) * t,
+                       a.b + (b.b - a.b) * t,
+                       a.a)
+    }
+    readonly property color texto: mezcla(acento, Qt.rgba(1, 1, 1, 1), 0.88)
+    readonly property color suave: mezcla(acento, Qt.rgba(0.62, 0.62, 0.62, 1), 0.55)
+    readonly property color tinte: mezcla(acento, Qt.rgba(0, 0, 0, 1), 0.92)
+    readonly property color tinteOpa: Qt.rgba(tinte.r, tinte.g, tinte.b, 0.5)
+    readonly property color borde: Qt.rgba(acento.r, acento.g, acento.b, 0.33)
+    readonly property color bordeSuave: Qt.rgba(acento.r, acento.g, acento.b, 0.20)
     property string fondoVersion: ""
     Timer {
         interval: 700; repeat: true; running: true
@@ -42,7 +65,17 @@ Item {
 
     function inyectar(item) {
         if (item.acento !== undefined) item.acento = Qt.binding(function() { return shell.acento })
+        if (item.texto !== undefined) item.texto = Qt.binding(function() { return shell.texto })
+        if (item.suave !== undefined) item.suave = Qt.binding(function() { return shell.suave })
+        if (item.tinte !== undefined) item.tinte = Qt.binding(function() { return shell.tinte })
+        if (item.tinteOpa !== undefined) item.tinteOpa = Qt.binding(function() { return shell.tinteOpa })
+        if (item.borde !== undefined) item.borde = Qt.binding(function() { return shell.borde })
+        if (item.bordeSuave !== undefined) item.bordeSuave = Qt.binding(function() { return shell.bordeSuave })
         if (item.fondo !== undefined) item.fondo = Qt.binding(function() { return "file:///usr/local/share/salami/fondo-ui.png?" + shell.fondoVersion })
+        // Las paginas que navegan al otro panel (centro de control <-> eventos)
+        // reciben esta raiz para pedir una sustitucion explicita: un toque no
+        // es un gesto y no debe cerrar el panel que el usuario esta mirando.
+        if (item.shellRaiz !== undefined) item.shellRaiz = shell
     }
     // Diseno logico vertical de las paginas (432x964): si la salida queda en
     // horizontal se mantiene a escala uniforme y centrado, sin estirar nada.
@@ -77,19 +110,62 @@ Item {
         return null
     }
 
+    // Pagina a la que vuelve un panel al cerrarse con el gesto repetido. Nunca
+    // es otro panel: los paneles no se apilan ni se encadenan.
+    property string modoBase: "launcher"
+    function esPanel(m) { return m === "eventos" || m === "panel" }
+
+    // Cambio de pagina comun. La pagina se crea ANTES de fijar el modo: si se
+    // crea ya visible su onVisibleChanged no dispara y la primera apertura se
+    // queda a medias (la camara no corria salami-camara-prep tras reiniciar).
     // Devuelve true si la pagina se crea en esta llamada (primera apertura).
-    function mostrar(m) {
+    function irA(m) {
         var l = cargador(m)
-        if (!l) {
-            m = "ajustes"
-            l = lAjustes
-        }
+        if (!l) { m = "ajustes"; l = lAjustes }
         var frio = !l.active
         if (shell.modo === "camara" && m !== "camara")
             puente.cmd("/usr/local/bin/salami-cam-preview stop")
-        shell.modo = m
         if (!l.active) l.active = true
+        shell.modo = m
+        // El centro de control de swaync es una capa del compositor: se cierra SIEMPRE al cambiar
+        // de pagina, venga el cambio de un gesto, de un toque o de un cliente externo (2026-12-10).
+        puente.cmd("/usr/local/bin/salami-cerrar-swaync")
         return frio
+    }
+
+    // Cierra el panel abierto y vuelve a la pagina de debajo. Es el unico
+    // camino de cierre de un gesto, asi que el resultado no depende de cual de
+    // los dos paneles estaba abierto ni de cual llego.
+    function cerrarPanel() {
+        if (!esPanel(shell.modo)) return false
+        var base = shell.modoBase
+        if (base === "" || esPanel(base)) base = "launcher"
+        return shell.irA(base)
+    }
+
+    // Camino de GESTO (socket: salami-panel, salami-eventos). Un gesto = una
+    // opcion: con un panel abierto, el gesto siguiente lo CIERRA y vuelve a la
+    // pagina de debajo; no abre el otro panel encima. Antes, dos gestos seguidos
+    // dejaban contenidos mezclados.
+    function mostrar(m) {
+        // Regla del dueno (2026-12-10): cada pantalla tiene SU gesto y el gesto no alterna.
+        // Repetir el gesto de una pantalla que ya esta abierta no hace nada; para cerrar estan
+        // el boton Cerrar y el gesto de atras (RL). Antes alternaba y parecia que saltaba solo.
+        if (shell.modo === m)
+            return false
+        if (esPanel(m) && shell.modo !== "" && !esPanel(shell.modo))
+            shell.modoBase = shell.modo
+        return shell.irA(m)
+    }
+
+    // Camino EXPLICITO (toque dentro de una pagina: el boton "Eventos" del
+    // centro de control, el fondo de Notificaciones). Sustituye el panel
+    // abierto; nunca lo apila y nunca lo cierra, para que el boton haga lo que
+    // dice aunque el otro panel ya este abierto.
+    function abrirPanel(m) {
+        if (esPanel(m) && shell.modo !== "" && !esPanel(shell.modo))
+            shell.modoBase = shell.modo
+        return shell.irA(m)
     }
 
     // Precalienta las paginas sin efectos al cargar (la camara no se precarga).
@@ -105,15 +181,20 @@ Item {
 
     // Lienzo: en vertical ocupa la ventana; en horizontal conserva el tamano
     // de diseno y se escala uniforme (contain) para no romper la maquetacion.
+    // 2026-12-10: la camara es la primera pagina adaptada al horizontal: su lienzo pasa a
+    // ocupar toda la ventana. El resto sigue con el lienzo vertical escalado (contain).
     Item {
         id: lienzo
-        width: shell.horizontal ? shell.disenoAncho : parent.width
-        height: shell.horizontal ? shell.disenoAlto : parent.height
+        // vertical: ocupa la ventana. horizontal: la camara pasa a ocupar la ventana entera;
+        // el resto conserva el lienzo de diseno escalado (contain) hasta adaptar las otras paginas.
+        readonly property bool completa: shell.horizontal
+        width: completa ? parent.width : (shell.horizontal ? shell.disenoAncho : parent.width)
+        height: completa ? parent.height : (shell.horizontal ? shell.disenoAlto : parent.height)
         // En horizontal se reserva la banda del aviso y se escala al hueco restante.
-        scale: shell.horizontal ? Math.min(parent.width / shell.disenoAncho,
-                                          (parent.height - shell.altoAviso) / shell.disenoAlto) : 1.0
-        x: shell.horizontal ? Math.round((parent.width - shell.disenoAncho * scale) / 2) : 0
-        y: shell.horizontal ? Math.round(shell.altoAviso + (parent.height - shell.altoAviso - shell.disenoAlto * scale) / 2) : 0
+        scale: (shell.horizontal && !completa) ? Math.min(parent.width / shell.disenoAncho,
+                                                          (parent.height - shell.altoAviso) / shell.disenoAlto) : 1.0
+        x: completa ? 0 : (shell.horizontal ? Math.round((parent.width - shell.disenoAncho * scale) / 2) : 0)
+        y: completa ? 0 : (shell.horizontal ? Math.round(shell.altoAviso + (parent.height - shell.altoAviso - shell.disenoAlto * scale) / 2) : 0)
     }
 
     Loader { id: lLauncher; source: "Launcher.qml"; active: false; parent: lienzo; anchors.fill: parent
@@ -162,12 +243,12 @@ Item {
         anchors { top: parent.top; left: parent.left; right: parent.right }
         height: shell.altoAviso
         visible: shell.horizontal && !shell.horizontalPermitido
-        color: "#0b0f0d"
+        color: shell.tinte
         z: 1000
         Text {
             anchors.centerIn: parent
             text: shell.t("Orientación vertical: la pantalla volverá a vertical", "Portrait only: the screen will rotate back")
-            color: "#f2fbf6"
+            color: shell.texto
             font.pixelSize: Math.max(12, Math.round(shell.altoAviso * 0.34))
         }
     }
@@ -211,7 +292,7 @@ Item {
         width: Math.min(parent.width - 44, Math.max(220, toastCol.width + 40))
         height: 58 * shell.u
         radius: 14 * shell.u
-        color: "#e60b1210"
+        color: shell.tinte
         border.color: shell.acento
         border.width: 1
         Column {
@@ -219,7 +300,7 @@ Item {
             anchors.centerIn: parent
             spacing: 2 * shell.u
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: shell.avisoTitulo; color: shell.acento; font.pixelSize: 10 * shell.u; font.letterSpacing: 1 }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: shell.avisoCuerpo; color: "#f2fbf6"; font.pixelSize: 13 * shell.u }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: shell.avisoCuerpo; color: shell.texto; font.pixelSize: 13 * shell.u }
         }
     }
 }

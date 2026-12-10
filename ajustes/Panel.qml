@@ -6,8 +6,12 @@ Item {
     property real esc: width / 432.0
     property color acento: "#7fe6c0"
     property string fondo: "file:///usr/local/share/salami/fondo-ui.png"
-    property color texto: "#f2fbf6"
-    property color suave: "#a9c3b7"
+    property color texto: "#ffffff"
+    property color suave: "#9a9a9a"
+    property color tinte: "#0b0b0b"
+    property color tinteOpa: "#800b0b0b"
+    property color borde: "#54ffffff"
+    property color bordeSuave: "#33ffffff"
     property bool btActivo: false
     property bool btOk: false
     property bool audioOk: false
@@ -15,6 +19,10 @@ Item {
     property string wifi: ""
     property string bat: "?"
     property string idioma: puente.idioma()
+    // Raiz de Shell.qml, inyectada al cargar. Un toque en "Eventos" es una
+    // navegacion explicita: sustituye este panel, no lo cierra.
+    property Item shellRaiz
+    function irPanel(m) { if (shellRaiz) shellRaiz.abrirPanel(m); else puente.mostrar(m) }
 
     function fechaCorta(d) {
         var esDias = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
@@ -32,24 +40,31 @@ Item {
     onVisibleChanged: if (visible) { contenido.y = -contenido.height; Qt.callLater(function() { contenido.y = 0 }) }
 
     Image { anchors.fill: parent; source: raiz.fondo; fillMode: Image.PreserveAspectCrop; asynchronous: true }
-    Rectangle { anchors.fill: parent; color: "#030b08"; opacity: 0.73 }
+    Rectangle { anchors.fill: parent; color: raiz.tinte; opacity: 0.73 }
 
     function actualizar() {
-        audioOk = puente.ejecutar("/usr/local/bin/salami-volumen estado") !== "";
+        // F12: las consultas al shell van en segundo plano; el valor llega al
+        // callback sin bloquear el hilo de la GUI.
+        puente.ejecutarAsync("/usr/local/bin/salami-volumen estado", function(s) {
+            raiz.audioOk = s !== "";
+        })
         btOk = puente.existe("/sys/class/bluetooth/hci0");
+        // Contador propio de la shell (pagina de Notificaciones): una consulta
+        // por refresco, no una por linea del estado. El else-if de wifi/bat
+        // colgaba del if del contador y no se ejecutaba nunca.
+        puente.ejecutarAsync("wc -l < /run/salami-notifs 2>/dev/null", function(s) {
+            if (s !== "") raiz.notifs = parseInt(s.trim()) || 0;
+        })
         var s = puente.leer("/run/salami-estado");
         if (!s) return;
         var lineas = s.split("\n");
         for (var i = 0; i < lineas.length; i++) {
             var p = lineas[i].split("=");
             if (p.length < 2) continue;
-            if (p[0] === "brillo") brillo.value = Number(p[1]) / 100.0;
-            else if (p[0] === "volumen") volumen.value = Number(p[1]) / 100.0;
+            if (p[0] === "brillo" && !brillo.arrastrando) brillo.value = Number(p[1]) / 100.0;
+            else if (p[0] === "volumen" && !volumen.arrastrando) volumen.value = Number(p[1]) / 100.0;
             else if (p[0] === "bt") btActivo = (p[1] === "yes");
             else if (p[0] === "notifs") notifs = Number(p[1]);
-            // Preferir el contador propio de la shell (pagina de Notificaciones).
-            var nc = puente.ejecutar("wc -l < /run/salami-notifs 2>/dev/null")
-            if (nc !== "") notifs = parseInt(nc.trim()) || 0
             else if (p[0] === "wifi") wifi = p[1];
             else if (p[0] === "bat") bat = p[1];
         }
@@ -69,9 +84,11 @@ Item {
                 Text { id: hora; text: "--:--"; color: raiz.texto; font.pixelSize: 34 * raiz.esc; font.weight: Font.Light }
                 Text { id: fecha; text: ""; color: raiz.suave; font.pixelSize: 11 * raiz.esc } }
             Item { width: parent.width - 250 * raiz.esc; height: 1 }
-            Rectangle { width: 42 * raiz.esc; height: 42 * raiz.esc; radius: 21 * raiz.esc; color: "transparent"; border.color: "#88e8fff4"; border.width: 1
+            Rectangle { width: 42 * raiz.esc; height: 42 * raiz.esc; radius: 21 * raiz.esc; color: "transparent"; border.color: raiz.borde; border.width: 1
                 Text { anchors.centerIn: parent; text: "×"; color: raiz.texto; font.pixelSize: 24 * raiz.esc }
-                MouseArea { anchors.fill: parent; onClicked: puente.salir() } }
+                // (2026-12-10) Aqui habia un toque a pantalla completa que ocultaba la shell; un
+                // deslizamiento contaba como toque y la cerraba. Para cerrar esta el boton Cerrar.
+            }
         }
         Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true
             onTriggered: { var d = new Date(); hora.text = Qt.formatTime(d, "HH:mm"); var dias = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"]; var meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]; fecha.text = raiz.fechaCorta(d) } }
@@ -90,25 +107,25 @@ Item {
         Grid {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 138 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
             columns: 4; rowSpacing: 10 * raiz.esc
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "⌁"; label: "Bluetooth"; active: raiz.btActivo; disponible: raiz.btOk; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "⟳"; label: raiz.t("Rotar", "Rotate"); onClicked: puente.cmd("/usr/local/bin/salami-rotar") }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "▣"; label: raiz.t("Captura", "Shot"); onClicked: puente.cmd("/usr/local/bin/salami-shot") }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "⚙"; label: raiz.t("Ajustes", "Settings"); onClicked: puente.mostrar("ajustes") }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "◉"; label: raiz.t("Cámara", "Camera"); onClicked: puente.mostrar("camara") }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: ">_"; label: "Terminal"; onClicked: { puente.salir(); puente.cmd("/usr/local/bin/salami-terminal") } }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "⊞"; label: "Apps"; onClicked: puente.mostrar("launcher") }
-            CircleTile { esc: raiz.esc; acento: raiz.acento; glyph: "◔"; label: raiz.t("Eventos", "Events"); onClicked: puente.mostrar("eventos") }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "⌁"; label: "Bluetooth"; active: raiz.btActivo; disponible: raiz.btOk; onClicked: { puente.cmd("/usr/local/bin/salami-bt"); refresco.start() } }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "⟳"; label: raiz.t("Girar foto", "Rotate photo"); onClicked: puente.cmd("/usr/local/bin/salami-foto-rotar") }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "▣"; label: raiz.t("Captura", "Shot"); onClicked: puente.cmd("/usr/local/bin/salami-shot") }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "⚙"; label: raiz.t("Ajustes", "Settings"); onClicked: puente.mostrar("ajustes") }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "◉"; label: raiz.t("Cámara", "Camera"); onClicked: puente.mostrar("camara") }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: ">_"; label: "Terminal"; onClicked: { puente.salir(); puente.cmd("/usr/local/bin/salami-terminal") } }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "⊞"; label: "Apps"; onClicked: puente.mostrar("launcher") }
+            CircleTile { esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; suave: raiz.suave; borde: raiz.borde; glyph: "◔"; label: raiz.t("Notificaciones", "Notifications"); onClicked: raiz.irPanel("eventos") }
         }
 
         Column {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 360 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
             spacing: 2 * raiz.esc
             Text { text: raiz.t("Brillo", "Brightness"); color: raiz.suave; font.pixelSize: 11 * raiz.esc }
-            GlassSlider { id: brillo; width: parent.width; esc: raiz.esc; acento: raiz.acento;
+            GlassSlider { id: brillo; width: parent.width; esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; borde: raiz.borde;
                 onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-brillo " + Math.round(v * 100)) } }
             Text { visible: raiz.audioOk; text: raiz.t("Volumen", "Volume"); color: raiz.suave; font.pixelSize: 11 * raiz.esc; topPadding: 8 * raiz.esc }
             Text { visible: !raiz.audioOk; text: raiz.t("Sin salida de audio", "No audio output"); color: raiz.suave; font.pixelSize: 10 * raiz.esc; topPadding: 6 * raiz.esc }
-            GlassSlider { id: volumen; visible: raiz.audioOk; width: parent.width; esc: raiz.esc; acento: raiz.acento;
+            GlassSlider { id: volumen; visible: raiz.audioOk; width: parent.width; esc: raiz.esc; acento: raiz.acento; texto: raiz.texto; borde: raiz.borde;
                 onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-volumen " + Math.round(v * 100)) } }
         }
 
@@ -117,10 +134,10 @@ Item {
         Row {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 526 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
             spacing: 18 * raiz.esc
-            Text { text: raiz.t("Eventos", "Events"); color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: puente.mostrar("eventos") } }
+            Text { text: raiz.t("Notificaciones", "Notifications"); color: raiz.texto; font.pixelSize: 16 * raiz.esc; MouseArea { anchors.fill: parent; onClicked: raiz.irPanel("eventos") } }
             Item { width: parent.width - 210 * raiz.esc; height: 1 }
             Text { text: raiz.notifs > 0 ? (raiz.notifs + raiz.t(" notificaciones", " notifications")) : raiz.t("Sin notificaciones", "No notifications"); color: raiz.suave; font.pixelSize: 11 * raiz.esc }
         }
     }
-    CloseBar { esc: raiz.esc }
+    CloseBar { esc: raiz.esc; texto: raiz.texto; bordeSuave: raiz.bordeSuave }
 }

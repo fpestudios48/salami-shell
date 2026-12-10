@@ -3,13 +3,18 @@ import QtQuick
 
 Item {
     id: raiz
-    property real esc: width / 432.0
+    // Horizontal (2026-12-10): con la pagina a pantalla completa la escala sale del ALTO, asi que
+    // los controles conservan el tamano de vertical en vez de agigantarse con 2412 px de ancho.
+    readonly property bool horizontal: width > height
+    property real esc: horizontal ? height / 964.0 : width / 432.0
     property color acento: "#7fe6c0"
     property string fondo: "file:///usr/local/share/salami/fondo-ui.png"
     property color texto: "#f2fbf6"
     property color suave: "#9fb9ad"
     property bool btActivo: false
     property bool btOk: false
+    property string btMac: ""
+    property string btNombre: ""
     property bool audioOk: false
     property string sliderPos: ""
     property string wifi: ""
@@ -29,6 +34,12 @@ Item {
         // Este kernel no expone .../hci0/address (solo device, power, reset): el
         // adaptador se detecta por la existencia del nodo hci0.
         btOk = puente.existe("/sys/class/bluetooth/hci0");
+        // Estado/MAC del adaptador (salami-bt-estado): el kernel no expone
+        // /sys/class/bluetooth/hci0/address y la MAC es lo que faltaba en Ajustes.
+        puente.cmd("/usr/local/bin/salami-bt-estado");
+        btMac = ""; btNombre = "";
+        var ba = puente.leer("/run/salami-bt-adaptador") || "";
+        if (ba) { var bp = ba.split("|"); if (bp.length > 1 && bp[0] !== "?") { btMac = bp[0]; btNombre = bp[1]; } }
         audioOk = puente.ejecutar("/usr/local/bin/salami-volumen estado") !== "";
         sliderPos = puente.leer("/run/salami-slider-pos") || "";
         kernel = puente.ejecutar("uname -r");
@@ -51,12 +62,15 @@ Item {
     }
 
     Flickable {
-        anchors { left: parent.left; right: parent.right; top: cabecera.bottom; bottom: parent.bottom; bottomMargin: 46 * raiz.esc; topMargin: 14 * raiz.esc }
+        // En horizontal la lista se centra con un ancho comodo (720 unidades de diseno) en vez de
+        // estirarse a 2412 px, que dejaba filas imposibles de leer.
+        readonly property real centrado: raiz.horizontal ? Math.max(0, (raiz.width - 720 * raiz.esc) / 2) : 0
+        anchors { left: parent.left; right: parent.right; leftMargin: centrado; rightMargin: centrado; top: cabecera.bottom; bottom: parent.bottom; bottomMargin: 46 * raiz.esc; topMargin: 14 * raiz.esc }
         contentWidth: width; contentHeight: col.height + 30 * raiz.esc; clip: true; boundsBehavior: Flickable.StopAtBounds
         Column { id: col; x: 22 * raiz.esc; width: parent.width - 44 * raiz.esc; spacing: 2 * raiz.esc
             Text { text: raiz.t("PANTALLA", "DISPLAY"); color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 6 * raiz.esc }
             GlassSlider { id: brillo; width: parent.width; esc: raiz.esc; acento: raiz.acento; onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-brillo " + Math.round(v*100)) } }
-            SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "⟳"; titulo: raiz.t("Rotar pantalla", "Rotate screen"); subtitulo: raiz.rotacion === 2 ? raiz.t("Invertida 180° · toca para volver", "Flipped 180° · tap to restore") : raiz.t("Normal · toca para invertir 180°", "Normal · tap to flip 180°"); onClicked: { puente.cmd("/usr/local/bin/salami-rotar invertir"); refresco.start() } }
+            SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "⟳"; titulo: raiz.t("Rotacion de pantalla", "Screen rotation"); subtitulo: raiz.rotacion === 2 ? raiz.t("Invertida 180 grados; toca para volver a normal", "Flipped 180 degrees; tap to restore") : raiz.t("Normal (la interfaz es vertical)", "Normal (portrait UI)"); onClicked: { puente.cmd("/usr/local/bin/salami-rotar normal"); refresco.start() } }
             SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "◐"; titulo: raiz.t("Personalización", "Personalisation"); subtitulo: raiz.t("Color de acento y fondo", "Accent colour and wallpaper"); onClicked: puente.mostrar("tema") }
             SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "⌨"; titulo: raiz.t("Teclado", "Keyboard"); subtitulo: raiz.t("Mostrar u ocultar", "Show or hide"); onClicked: puente.cmd("/usr/local/bin/salami-teclado") }
             SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "▣"; titulo: raiz.t("Captura de pantalla", "Screenshot"); onClicked: puente.cmd("/usr/local/bin/salami-shot") }
@@ -65,7 +79,7 @@ Item {
             GlassSlider { id: volumen; visible: raiz.audioOk; width: parent.width; esc: raiz.esc; acento: raiz.acento; onCommitted: function(v) { puente.cmd("/usr/local/bin/salami-volumen " + Math.round(v*100)) } }
             SailRow { visible: raiz.audioOk; width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "♪"; titulo: raiz.t("Silenciar", "Mute"); subtitulo: raiz.t("Activar o quitar el mute", "Toggle mute"); onClicked: { puente.cmd("/usr/local/bin/salami-volumen mute"); refresco.start() } }
             Text { text: raiz.t("CONEXIONES", "CONNECTIONS"); color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc; topPadding: 16 * raiz.esc }
-            SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "⌁"; titulo: "Bluetooth"; valor: raiz.btOk ? (raiz.btActivo ? raiz.t("Encendido", "On") : raiz.t("Apagado", "Off")) : raiz.t("No disponible", "Unavailable"); activo: raiz.btOk && raiz.btActivo; onClicked: { if (raiz.btOk) puente.mostrar("bluetooth"); else puente.cmd("/usr/local/bin/salami-avisar \"Bluetooth\" \"Sin adaptador\"") } }
+            SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "⌁"; titulo: "Bluetooth"; subtitulo: raiz.btOk ? (raiz.btMac !== "" ? "MAC " + raiz.btMac : raiz.t("Adaptador Bluetooth", "Bluetooth adapter")) : raiz.t("Sin adaptador", "No adapter"); valor: raiz.btOk ? (raiz.btActivo ? raiz.t("Encendido", "On") : raiz.t("Apagado", "Off")) : raiz.t("No disponible", "Unavailable"); activo: raiz.btOk && raiz.btActivo; onClicked: { if (raiz.btOk) puente.mostrar("bluetooth"); else puente.cmd("/usr/local/bin/salami-avisar \"Bluetooth\" \"Sin adaptador\"") } }
             SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "⇅"; titulo: raiz.t("Alert slider", "Alert slider"); valor: raiz.sliderPos !== "" ? raiz.sliderPos : raiz.t("sin calibrar", "not calibrated"); subtitulo: raiz.t("Silencio / vibración / sonido", "Silent / vibrate / ring"); onClicked: puente.cmd("/usr/local/bin/salami-avisar \"Alert slider\" \"" + raiz.sliderPos + "\"") }
             SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "↕"; titulo: raiz.t("Calibrar alert slider", "Calibrate alert slider"); subtitulo: raiz.t("Mueve arriba/medio/abajo (20 s)", "Move up/mid/down (20 s)"); onClicked: puente.cmd("/usr/local/bin/salami-slider-calibrar") }
             SailRow { width: parent.width; esc: raiz.esc; acento: raiz.acento; glyph: "◈"; titulo: "WiFi"; valor: raiz.wifi !== "" ? raiz.wifi : raiz.t("Sin red", "No network"); subtitulo: raiz.t("Redes, clave y conexión", "Networks, password and connection"); onClicked: puente.mostrar("wifi") }

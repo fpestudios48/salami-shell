@@ -3,7 +3,10 @@ import QtQuick
 
 Item {
     id: raiz
-    property real esc: width / 432.0
+    // Horizontal (2026-12-10): con la pagina a pantalla completa la escala sale del ALTO, asi que
+    // los controles conservan el tamano de vertical en vez de agigantarse con 2412 px de ancho.
+    readonly property bool horizontal: width > height
+    property real esc: horizontal ? height / 964.0 : width / 432.0
     property color acento: "#7fe6c0"
     property string fondo: "file:///usr/local/share/salami/fondo-ui.png"
     property color texto: "#f2fbf6"

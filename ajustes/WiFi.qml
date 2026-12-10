@@ -13,7 +13,12 @@ import QtQuick
 
 Item {
     id: raiz
-    property real esc: width / 432.0
+    // Horizontal (2026-12-10): con la pagina a pantalla completa la escala sale del ALTO, asi que
+    // los controles conservan el tamano de vertical en vez de agigantarse con 2412 px de ancho.
+    readonly property bool horizontal: width > height
+    property real esc: horizontal ? height / 964.0 : width / 432.0
+    // En horizontal la pagina se centra con un ancho comodo en vez de estirarse a 2412 px.
+    readonly property real margenLateral: horizontal ? Math.max(0, (width - 720 * esc) / 2) : 0
     property color acento: "#7fe6c0"
     property string fondo: "file:///usr/local/share/salami/fondo-ui.png"
     property color texto: "#f2fbf6"
@@ -206,7 +211,7 @@ Item {
     // Cabecera: volver, titulo y volver a buscar.
     Row {
         id: cabecera
-        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 18 * raiz.esc; leftMargin: 20 * raiz.esc; rightMargin: 20 * raiz.esc }
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 18 * raiz.esc; leftMargin: 20 * raiz.esc + raiz.margenLateral; rightMargin: 20 * raiz.esc + raiz.margenLateral }
         spacing: 12 * raiz.esc
         Rectangle { width: 40 * raiz.esc; height: 40 * raiz.esc; radius: 20 * raiz.esc; color: "transparent"; border.color: "#88e8fff4"; border.width: 1
             Text { anchors.centerIn: parent; text: "‹"; color: raiz.texto; font.pixelSize: 26 * raiz.esc }
@@ -222,7 +227,7 @@ Item {
     // Estado actual (red, IP y senal) o invitacion a tocar una red.
     Rectangle {
         id: tarjeta
-        anchors { left: parent.left; right: parent.right; top: cabecera.bottom; topMargin: 16 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
+        anchors { left: parent.left; right: parent.right; top: cabecera.bottom; topMargin: 16 * raiz.esc; leftMargin: 22 * raiz.esc + raiz.margenLateral; rightMargin: 22 * raiz.esc + raiz.margenLateral }
         height: 64 * raiz.esc; radius: 10 * raiz.esc
         color: "#22000000"; border.color: raiz.conectado ? Qt.rgba(raiz.acento.r, raiz.acento.g, raiz.acento.b, 0.33) : "#33e8fff4"; border.width: 1
         Column { anchors { left: parent.left; leftMargin: 14 * raiz.esc; right: parent.right; rightMargin: 14 * raiz.esc; verticalCenter: parent.verticalCenter } spacing: 2 * raiz.esc
@@ -232,20 +237,20 @@ Item {
 
     Text {
         id: textoAviso
-        anchors { left: parent.left; right: parent.right; top: tarjeta.bottom; topMargin: 8 * raiz.esc; leftMargin: 24 * raiz.esc; rightMargin: 24 * raiz.esc }
+        anchors { left: parent.left; right: parent.right; top: tarjeta.bottom; topMargin: 8 * raiz.esc; leftMargin: 24 * raiz.esc + raiz.margenLateral; rightMargin: 24 * raiz.esc + raiz.margenLateral }
         text: raiz.aviso; color: raiz.conectando ? raiz.acento : "#bfe9d6"
         font.pixelSize: 11 * raiz.esc; wrapMode: Text.WordWrap; visible: raiz.aviso !== ""
     }
 
     Text {
         id: etiquetaRedes
-        anchors { left: parent.left; top: textoAviso.visible ? textoAviso.bottom : tarjeta.bottom; topMargin: 12 * raiz.esc; leftMargin: 22 * raiz.esc }
+        anchors { left: parent.left; top: textoAviso.visible ? textoAviso.bottom : tarjeta.bottom; topMargin: 12 * raiz.esc; leftMargin: 22 * raiz.esc + raiz.margenLateral }
         text: raiz.t("REDES", "NETWORKS") + (raiz.buscando ? "  ·  " + raiz.t("buscando…", "scanning…") : "")
         color: raiz.acento; font.pixelSize: 10 * raiz.esc; font.letterSpacing: 2 * raiz.esc
     }
 
     Flickable {
-        anchors { left: parent.left; right: parent.right; top: etiquetaRedes.bottom; bottom: parent.bottom; bottomMargin: 46 * raiz.esc; topMargin: 8 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
+        anchors { left: parent.left; right: parent.right; top: etiquetaRedes.bottom; bottom: parent.bottom; bottomMargin: 46 * raiz.esc; topMargin: 8 * raiz.esc; leftMargin: 22 * raiz.esc + raiz.margenLateral; rightMargin: 22 * raiz.esc + raiz.margenLateral }
         contentWidth: width; contentHeight: col.height + 20 * raiz.esc; clip: true; boundsBehavior: Flickable.StopAtBounds
         Column {
             id: col
@@ -300,7 +305,7 @@ Item {
             color: "#0d1a14"; border.color: Qt.rgba(raiz.acento.r, raiz.acento.g, raiz.acento.b, 0.53); border.width: 1
             MouseArea { anchors.fill: parent }
             Column {
-                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc; topMargin: 16 * raiz.esc }
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 22 * raiz.esc + raiz.margenLateral; rightMargin: 22 * raiz.esc + raiz.margenLateral; topMargin: 16 * raiz.esc }
                 spacing: 8 * raiz.esc
                 Text { width: parent.width; text: raiz.t("Clave de ", "Password for ") + raiz.elegida; color: raiz.texto; font.pixelSize: 15 * raiz.esc; elide: Text.ElideRight }
                 Text { width: parent.width; text: raiz.segElegida.toUpperCase() + (raiz.bandaElegida !== "" ? "  ·  " + raiz.bandaElegida : ""); color: raiz.suave; font.pixelSize: 10 * raiz.esc; elide: Text.ElideRight }

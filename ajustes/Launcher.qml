@@ -4,7 +4,11 @@ import QtQuick
 
 Item {
     id: raiz
-    property real esc: width / 432.0
+    // Horizontal (2026-12-10): la pagina ocupa toda la ventana, asi que la escala sale del ALTO y
+    // la rejilla abre columnas segun el ancho: en vertical 3, en horizontal las que quepan.
+    readonly property bool horizontal: width > height
+    property real esc: horizontal ? height / 964.0 : width / 432.0
+    readonly property int columnas: horizontal ? Math.max(3, Math.round(width / height * 3)) : 3
     property color acento: "#7fe6c0"
     property string fondo: "file:///usr/local/share/salami/fondo-ui.png"
     property color texto: "#f2fbf6"
@@ -86,11 +90,11 @@ Item {
         anchors { left: parent.left; right: parent.right; top: cabecera.bottom; bottom: parent.bottom; topMargin: 14 * raiz.esc }
         contentWidth: width; contentHeight: rejilla.height + 80 * raiz.esc; clip: true; boundsBehavior: Flickable.StopAtBounds
         Grid {
-            id: rejilla; width: parent.width - 24 * raiz.esc; x: 12 * raiz.esc; columns: 3
+            id: rejilla; width: parent.width - 24 * raiz.esc; x: 12 * raiz.esc; columns: raiz.columnas
             columnSpacing: 4 * raiz.esc; rowSpacing: 10 * raiz.esc
             Repeater { model: raiz.apps
                 Item {
-                    width: (rejilla.width - 8 * raiz.esc) / 3
+                    width: (rejilla.width - 8 * raiz.esc) / raiz.columnas
                     height: 106 * raiz.esc
                     LineIcon {
                         anchors.horizontalCenter: parent.horizontalCenter

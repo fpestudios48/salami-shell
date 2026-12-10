@@ -4,13 +4,20 @@ import QtQuick.Effects
 
 Item {
     id: raiz
-    property real esc: width / 432.0
+    // Horizontal (2026-12-10): con la pagina a pantalla completa la escala sale del ALTO, asi que
+    // los controles conservan el tamano de vertical en vez de agigantarse con 2412 px de ancho.
+    readonly property bool horizontal: width > height
+    property real esc: horizontal ? height / 964.0 : width / 432.0
     property color acento: "#7fe6c0"
     property string fondo: "file:///usr/local/share/salami/fondo-ui.png"
     property color texto: "#f2fbf6"
     property color suave: "#a9c3b7"
     property string idioma: puente.idioma()
     property var notifs: []
+    // Raiz de Shell.qml, inyectada al cargar. Tocar el fondo es una
+    // navegacion explicita al centro de control: lo sustituye, no lo cierra.
+    property Item shellRaiz
+    function irPanel(m) { if (shellRaiz) shellRaiz.abrirPanel(m); else puente.mostrar(m) }
 
     function t(es, en) { return idioma === "en" ? en : es; }
 
@@ -45,7 +52,9 @@ Item {
     Image { id: fondoImg; anchors.fill: parent; source: raiz.fondo; fillMode: Image.PreserveAspectCrop; asynchronous: true; visible: false }
     MultiEffect { anchors.fill: parent; source: fondoImg; blurEnabled: true; blur: 1.0; blurMax: 48; saturation: 0.55; brightness: -0.28 }
     Rectangle { anchors.fill: parent; color: "#03100c"; opacity: 0.60 }
-    MouseArea { anchors.fill: parent; onClicked: puente.mostrar("panel") }
+    // (2026-12-10) Aqui habia un MouseArea a pantalla completa que abria el panel con un toque.
+    // Qt dispara `clicked` aunque el dedo se mueva, asi que CADA DESLIZAMIENTO abria el panel:
+    // eso era el "se solapa una interfaz con otra". Se quita; para ir al panel esta el boton.
 
     Row {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 18 * raiz.esc; leftMargin: 20 * raiz.esc; rightMargin: 20 * raiz.esc }
@@ -77,11 +86,14 @@ Item {
     }
 
     Flickable {
-        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 178 * raiz.esc; leftMargin: 22 * raiz.esc; rightMargin: 22 * raiz.esc }
+        // En horizontal la lista baja hasta el borde inferior y se centra: antes solo ocupaba su
+        // contenido y dejaba media pantalla vacia (captura del 2026-12-10).
+        readonly property real lateral: raiz.horizontal ? Math.max(0, (raiz.width - 720 * raiz.esc) / 2) : 0
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: 178 * raiz.esc; bottomMargin: 46 * raiz.esc; leftMargin: 22 * raiz.esc + lateral; rightMargin: 22 * raiz.esc + lateral }
         height: Math.min(parent.height - 178 * raiz.esc - 46 * raiz.esc, lista.height)
         contentWidth: width; contentHeight: lista.height; clip: true; boundsBehavior: Flickable.StopAtBounds
         // Salir tocando el fondo (solo cuando la lista no llena la pantalla, para no romper el scroll).
-        MouseArea { anchors.fill: parent; enabled: lista.height <= parent.height; onClicked: puente.mostrar("panel") }
+        // (2026-12-10) Igual que el fondo: convertir un deslizamiento en navegacion al panel.
         Column {
             id: lista; width: parent.width; spacing: 10 * raiz.esc
             Repeater {
@@ -97,7 +109,7 @@ Item {
                         text: modelData.cuerpo; color: raiz.suave; font.pixelSize: 11 * raiz.esc; elide: Text.ElideRight; wrapMode: Text.WordWrap; maximumLineCount: 2
                     }
                     Text { anchors { right: parent.right; top: parent.top; rightMargin: 14 * raiz.esc; topMargin: 11 * raiz.esc } text: modelData.hora; color: raiz.suave; font.pixelSize: 10 * raiz.esc }
-                    MouseArea { anchors.fill: parent; onClicked: { puente.cmd("/usr/local/bin/salami-notifs-quitar " + modelData.id); raiz.cargar() } }
+                    MouseArea { anchors.fill: parent; onClicked: { puente.cmd("/usr/local/bin/salami-notifs-quitar " + Number(modelData.id)); raiz.cargar() } }
                 }
             }
         }
