@@ -37,8 +37,20 @@ MANUAL=/run/salami/rotacion-manual
 LOG=${SALAMI_ROTAR_LOG:-/run/salami/rotar.log}
 
 log() { printf '%s [rotar] %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >>"$LOG" 2>/dev/null; }
+escribir() {
+    _escribir_d=$(dirname "$1")
+    _escribir_t=$(mktemp "$_escribir_d/.rotar.XXXXXX") || return 1
+    printf '%s\n' "$2" > "$_escribir_t" && chmod 644 "$_escribir_t" 2>/dev/null &&
+        mv "$_escribir_t" "$1" || { rm -f "$_escribir_t"; return 1; }
+}
 leer_rot() { cat "$R" 2>/dev/null || echo 0; }
-case "$(leer_rot)" in 0|1|2|3) ROT=$(leer_rot) ;; *) ROT=0 ;; esac
+mkdir -p "$CONF_DIR" 2>/dev/null
+LOCK=${SALAMI_ROTAR_LOCK:-$CONF_DIR/rotacion.lock}
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null && flock 9 2>/dev/null || true
+fi
+ROT=$(leer_rot)
+case "$ROT" in 0|1|2|3) ;; *) ROT=0 ;; esac
 
 S=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.* 2>/dev/null | head -1)
 [ -n "$S" ] && export SWAYSOCK="$S"
@@ -89,8 +101,8 @@ esac
 
 ANG=$(ang_de "$NUEVO")
 mkdir -p "$CONF_DIR" 2>/dev/null
-echo "$NUEVO" > "$R"
-echo "$NUEVO" > "$SHELL_ROT" 2>/dev/null
+escribir "$R" "$NUEVO"
+escribir "$SHELL_ROT" "$NUEVO" 2>/dev/null || true
 
 # Con el panel en DPMS off el transform se acepta pero no se aplica: despertar
 # la salida antes de girar y verificar despues (regla #R09).
@@ -119,7 +131,7 @@ fi
 pkill -x lisgd 2>/dev/null
 # Solo una accion del usuario arma la prioridad manual de la automatica.
 if [ "$SILENCIOSO" = 0 ] && [ "${1:-}" != "aplicar" ]; then
-    date +%s > "$MANUAL" 2>/dev/null || true
+    escribir "$MANUAL" "$(date +%s)" 2>/dev/null || true
 fi
 log "fijada $NUEVO ($ANG) silencioso=$SILENCIOSO"
 exit 0
