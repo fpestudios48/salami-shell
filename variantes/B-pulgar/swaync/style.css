@@ -1,0 +1,49 @@
+/* SALAMI — estilo de swaync generado desde plantilla al cambiar de tema.
+   #7fe6c0 se sustituye por el acento activo (salami-tema). */
+* { font-family: "Noto Sans"; }
+
+/* Velo: deja ver (atenuado) el fondo difuminado de la pagina de la shell. */
+.blank-window { background: rgba(6, 6, 6, 0.30); }
+
+.control-center {
+    background: rgba(12, 12, 12, 0.64);
+    border: 1px solid #7fe6c0;
+    border-bottom: none;
+    border-radius: 26px 26px 0 0;
+    padding: 8px 8px 18px 8px;
+}
+
+.control-center-list { background: transparent; }
+
+.control-center-list .notification {
+    background: rgba(14, 14, 14, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 18px;
+    margin: 5px 10px;
+}
+
+.notification-row .notification-background { padding: 0; }
+.notification-row .notification-background .notification .notification-default-action { padding: 10px 12px; border-radius: 18px; }
+
+.notification .summary, .notification-content .summary { color: #f4f4f4; font-weight: 600; }
+.notification .body, .notification-content .body { color: #b8b8b8; }
+.notification .app-name, .notification-content .app-name { color: #7fe6c0; }
+.notification .time, .notification-content .time, .notification-content .text-box .time { color: rgba(200, 200, 200, 0.66); font-size: 0.8rem; }
+.notification:hover { background: rgba(20, 20, 20, 0.90); }
+
+.close-button {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ece9e2;
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 999px;
+}
+
+.control-center .control-center-list-placeholder { color: #9a9a9a; font-size: 0.95rem; margin: 24px; }
+
+.floating-notifications .notification {
+    background: rgba(14, 14, 14, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    margin: 8px 14px;
+}

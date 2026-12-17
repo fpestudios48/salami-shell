@@ -1,0 +1,54 @@
+#!/bin/sh
+# salami-autorotar: interruptor Manual/Auto de la autorrotacion (sensores).
+#   estado                 automatica | manual
+#   on | off | toggle
+# Todo corre como usuario salami: la marca vive en su config y el demonio es suyo.
+# El demonio arranca al iniciar sesion (sway.config) si no hay marca de apagado.
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+export HOME="${HOME:-/home/salami}"
+OFF=${SALAMI_AUTOROTATE_OFF:-$HOME/.config/salami/autorotate-off}
+PIDF=${SALAMI_AUTOROTATE_PIDF:-/run/salami/autorotate.pid}
+LOG=${SALAMI_AUTOROTATE_LOG:-/run/salami/autorotate.log}
+BIN=/usr/local/bin/salami-autorotate
+
+corriendo() {
+    [ -f "$PIDF" ] || return 1
+    p=$(cat "$PIDF" 2>/dev/null || echo "")
+    case "$p" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$p" 2>/dev/null
+}
+
+estado() {
+    if [ ! -f "$OFF" ] && corriendo; then echo automatica; else echo manual; fi
+}
+
+apagar() {
+    mkdir -p "$(dirname "$OFF")" 2>/dev/null || true
+    : > "$OFF" 2>/dev/null || { echo "no puedo escribir $OFF" >&2; return 1; }
+    [ -x "$BIN" ] && "$BIN" --parar >/dev/null 2>&1
+    echo manual
+}
+
+encender() {
+    rm -f "$OFF" 2>/dev/null || true
+    if corriendo; then echo automatica; return 0; fi
+    [ -x "$BIN" ] || { echo "falta $BIN" >&2; return 1; }
+    SALAMI_AUTOROTATE_HORIZONTAL=1 setsid "$BIN" >> "$LOG" 2>&1 </dev/null &
+    i=0
+    while [ "$i" -lt 20 ]; do
+        corriendo && break
+        sleep 0.25
+        i=$((i + 1))
+    done
+    if corriendo; then echo automatica; else echo "no arranco salami-autorotate" >&2; return 1; fi
+}
+
+case "${1:-estado}" in
+    estado) estado ;;
+    on) encender ;;
+    off) apagar ;;
+    toggle) if [ "$(estado)" = automatica ]; then apagar; else encender; fi ;;
+    *) echo "uso: $0 [estado|on|off|toggle]" >&2; exit 2 ;;
+esac

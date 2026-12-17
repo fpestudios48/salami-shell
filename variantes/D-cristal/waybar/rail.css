@@ -1,0 +1,29 @@
+/* SALAMI · variante D «Cristal» — rail lateral de vidrio */
+* {
+    font-family: "Noto Sans";
+    font-size: 18px;
+    color: #eaf3ff;
+    border: none;
+    border-radius: 0;
+}
+window#waybar {
+    background: transparent;
+}
+#custom-brillo\+,
+#custom-brillo-,
+#custom-vol\+,
+#custom-vol-,
+#custom-teclado,
+#custom-apps,
+#custom-camara,
+#custom-ajustes {
+    background: rgba(16, 28, 44, 0.40);
+    border: 1px solid rgba(255, 255, 255, 0.36);
+    border-top-color: rgba(255, 255, 255, 0.52);
+    border-radius: 16px;
+    min-width: 42px;
+    min-height: 42px;
+    margin: 3px 0px;
+    padding: 0;
+    color: #dbe8ff;
+}

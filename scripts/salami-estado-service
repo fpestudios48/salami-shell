@@ -1,0 +1,15 @@
+#!/bin/sh
+# salami-estado-service: escribe estado del panel en /run/salami/estado sin bloquear la UI.
+exec 9>/run/salami/estado-service.lock
+if ! flock -n 9; then exit 0; fi
+# La UI lee /run/salami/estado cada 3-10 s (Panel/Ajustes); refrescar cada 5 s
+# evita trabajo que nadie llega a ver (antes 2 s, luego 3 s). Si el generador
+# falla o devuelve vacio no se pisa el ultimo estado bueno (2026-12-17).
+TMP=/run/salami/estado.$$.tmp
+trap 'rm -f "$TMP"' EXIT INT TERM
+while :; do
+    if /usr/local/bin/salami-panel-estado > "$TMP" 2>/dev/null && [ -s "$TMP" ]; then
+        mv -f "$TMP" /run/salami/estado 2>/dev/null
+    fi
+    sleep 5
+done

@@ -1,0 +1,25 @@
+#!/bin/sh
+# salami-video-play: reproductor de video de la shell SALAMI.
+# Abre mpv a pantalla completa en la sesion Wayland. H.264/HEVC se decodifican
+# con el bloque IRIS (v4l2m2m-copy, /dev/video0); el resto cae a software si
+# el codec no lo soporta. El gesto de atras (salami-atras) cierra mpv; al
+# terminar la reproduccion se vuelve a la shell.
+# Uso: salami-video-play RUTA [opciones de mpv...]
+set -u
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+if [ "$#" -lt 1 ] || [ -z "$1" ]; then
+    echo "uso: salami-video-play RUTA [opciones de mpv...]" >&2
+    exit 2
+fi
+FICHERO=$1
+shift
+[ -f "$FICHERO" ] || { echo "salami-video-play: no existe: $FICHERO" >&2; exit 2; }
+# Salida corta (no --log-file: mpv escribe el log de archivo a debug y son MB).
+mpv --fs --vo=gpu --hwdec=v4l2m2m-copy --force-window=yes --no-osc \
+    --msg-level=all=warn,vd=info,ffmpeg/video=v \
+    "$FICHERO" "$@" >"${XDG_RUNTIME_DIR:-/run/user/1000}/salami-video-play.out" 2>&1
+rc=$?
+# Al cerrar el video se vuelve a la shell si el daemon sigue vivo (puente.salir la oculto).
+/usr/local/bin/salami-ui launcher >/dev/null 2>&1
+exit $rc

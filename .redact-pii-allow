@@ -1,0 +1,19 @@
+# Reviewed redact-pii allowlist (2026-12-17): device paths, the unprivileged
+# session user's home, and one example MAC only. No real personal data; the
+# PII gate stays active for everything else.
+/home/Pictures
+/home/Videos
+/home/cam
+/home/campo
+/home/camtools
+/home/flashwatch.log
+/home/log
+/home/salami
+/home/salami-slider
+/home/salami-slider.
+/home/slider-raw.log
+/home/slider.log
+/home/soak.csv
+/home/soak.csv.
+/home/..
+AA:BB:CC:DD:EE:FF

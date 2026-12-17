@@ -1,0 +1,86 @@
+#!/bin/sh
+# salami-apps: genera /run/salami/apps con acciones utiles y apps .desktop reales.
+# Formato de cada linea: TIPO|NOMBRE|GLIFO|ARGV
+#   ARGV son tokens separados por TABS: argv0<TAB>argv1... (sin shell).
+#   TIPO: A = app, F = favorita. Los favoritos salen primero.
+# El nombre y el glifo se limpian de | y saltos de linea; el .desktop se valida
+# como basename (solo [A-Za-z0-9._+-].desktop) y se lanza como "gtk-launch <basename>".
+OUT=${SALAMI_APPS_OUT:-/run/salami/apps}
+FAV=${SALAMI_FAVORITOS:-/home/salami/.config/salami/favoritos}
+DESK=${SALAMI_DESKTOP_DIR:-/usr/share/applications}
+LOCK="${OUT}.lock"
+TMP="${OUT}.$$.tmp"
+APPS="${OUT}.$$.apps"
+limpiar() { rm -f "$TMP" "$APPS"; }
+trap limpiar EXIT INT TERM
+
+# Dos ejecuciones simultaneas no pueden dejar la lista a medias.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null || exit 0
+    flock 9 2>/dev/null || exit 0
+fi
+
+mkdir -p "$(dirname "$OUT")" 2>/dev/null
+: > "$TMP" || exit 1
+: > "$APPS" || exit 1
+emitir() {
+    _t=$1; _n=$2; _g=$3; shift 3
+    _av=""; _sep=""
+    for _a in "$@"; do
+        _av="$_av$_sep$_a"; _sep="	"
+    done
+    printf '%s|%s|%s|%s\n' "$_t" "$_n" "$_g" "$_av"
+}
+limpiar_campo() { printf '%s' "$1" | tr '|\n\r' '   '; }
+
+emitir A Ajustes A /usr/local/bin/salami-ui ajustes >> "$APPS"
+emitir A Camara C /usr/local/bin/salami-ui camara >> "$APPS"
+emitir A Terminal T /usr/local/bin/salami-terminal >> "$APPS"
+emitir A Ventanas V /usr/local/bin/salami-ventanas >> "$APPS"
+emitir A Panel P /usr/local/bin/salami-panel >> "$APPS"
+emitir A Teclado T /usr/local/bin/salami-teclado >> "$APPS"
+
+for f in "$DESK"/*.desktop; do
+    [ -f "$f" ] || continue
+    grep -q "^NoDisplay=true" "$f" && continue
+    grep -q "^Type=Application" "$f" || continue
+    n=$(grep -m1 "^Name=" "$f" | cut -d= -f2-)
+    e=$(grep -m1 "^Exec=" "$f" | cut -d= -f2-)
+    case "$n" in *"Foot Server"*|*"Foot Client"*|*"About Xfce"*|*"Desktop Preferences"*|*"Preferred Applications"*) continue ;; esac
+    [ -n "$n" ] && [ -n "$e" ] || continue
+    bn=$(basename "$f")
+    case "$bn" in *.desktop) ;; *) continue ;; esac
+    case "$bn" in *[!A-Za-z0-9._+-]*) continue ;; esac
+    n=$(limpiar_campo "$n")
+    g=$(printf '%s' "$n" | cut -c1 | tr "[:lower:]" "[:upper:]")
+    if [ "$n" = "Web" ]; then
+        emitir A "$n" "$g" /usr/local/bin/salami-navegador >> "$APPS"
+    else
+        emitir A "$n" "$g" gtk-launch "$bn" >> "$APPS"
+    fi
+done
+
+# Favoritos primero (en el orden del fichero), luego el resto sin duplicar.
+if [ -s "$FAV" ] && command -v python3 >/dev/null 2>&1; then
+    python3 - "$APPS" "$FAV" >> "$TMP" <<'PY'
+import sys
+apps = [l.rstrip("\n") for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.strip()]
+favs = [l.strip() for l in open(sys.argv[2], encoding="utf-8", errors="replace") if l.strip()]
+by_name = {}
+for a in apps:
+    p = a.split("|")
+    if len(p) >= 2:
+        by_name.setdefault(p[1], a)
+seen = set()
+for name in favs:
+    if name in by_name and name not in seen:
+        print("F" + by_name[name][1:]); seen.add(name)
+for a in apps:
+    p = a.split("|")
+    if len(p) >= 2 and p[1] not in seen:
+        print(a); seen.add(p[1])
+PY
+else
+    cat "$APPS" >> "$TMP"
+fi
+mv -f "$TMP" "$OUT"

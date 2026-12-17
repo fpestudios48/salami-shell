@@ -1,0 +1,38 @@
+#!/bin/sh
+# salami-bt-dispositivos: escanea unos segundos y deja la lista en /run.
+# Formato: MAC|nombre|emparejado|conectado (si/no). Lo lee la pagina Bluetooth.
+#   salami-bt-dispositivos [segundos]   (por defecto 8)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+OUT=/run/salami/bt-dispositivos
+LOCK="${OUT}.lock"
+TMP="${OUT}.$$.tmp"
+SEG=${1:-8}
+case "$SEG" in ""|*[!0-9]*) SEG=8 ;; esac
+trap 'rm -f "$TMP"' EXIT INT TERM
+command -v bluetoothctl >/dev/null 2>&1 || { echo "sin bluetoothctl" >&2; exit 2; }
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null || exit 0
+    flock -n 9 2>/dev/null || { echo "ya hay un escaneo en curso"; exit 0; }
+fi
+# Si el adaptador esta apagado, no hay nada que listar.
+if [ "$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')" != "yes" ]; then
+    : > "$TMP" && mv -f "$TMP" "$OUT"; echo "apagado"; exit 0
+fi
+bluetoothctl --timeout "$SEG" scan on >/dev/null 2>&1 || true
+PAR=$(bluetoothctl devices Paired 2>/dev/null | awk '{print $2}')
+CON=$(bluetoothctl devices Connected 2>/dev/null | awk '{print $2}')
+: > "$TMP"
+bluetoothctl devices 2>/dev/null | head -25 | while read -r _ MAC NOMBRE; do
+    [ -n "$MAC" ] || continue
+    case "$MAC" in
+        [0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]) ;;
+        *) continue ;;
+    esac
+    [ -n "$NOMBRE" ] || NOMBRE="$MAC"
+    NOMBRE=$(printf '%s' "$NOMBRE" | tr '|\n\r' '   ')
+    case " $PAR " in *" $MAC "*) P=si ;; *) P=no ;; esac
+    case " $CON " in *" $MAC "*) C=si ;; *) C=no ;; esac
+    printf "%s|%s|%s|%s\n" "$MAC" "$NOMBRE" "$P" "$C" >> "$TMP"
+done
+mv -f "$TMP" "$OUT" 2>/dev/null || : > "$OUT"
+echo "ok $(wc -l < "$OUT" 2>/dev/null || echo 0)"

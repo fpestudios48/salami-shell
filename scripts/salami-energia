@@ -1,0 +1,12 @@
+#!/bin/sh
+# salami-energia: apagar/reiniciar con confirmacion; los verbos power.* los
+# ejecuta el helper root salamid (via salami-ctl).
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+
+SEL=$(printf 'Apagar\nReiniciar\nCancelar\n' | wofi --dmenu --insensitive --prompt "Energia" --style /home/salami/.config/wofi/style.css)
+case "$SEL" in
+    Apagar)    exec /usr/local/bin/salami-ctl power.poweroff ;;
+    Reiniciar) exec /usr/local/bin/salami-ctl power.reboot ;;
+esac
+exit 0

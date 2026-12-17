@@ -1,0 +1,72 @@
+/* SALAMI · variante B «Pulgar» — dock inferior (waybar 0.15 / GTK3)
+ * Estante a sangre con cinco destinos tactiles. Prioriza descubribilidad:
+ * ningun gesto es obligatorio para usar el movil. Acento salvia. */
+* {
+    font-family: "Noto Sans";
+    font-size: 13px;
+    color: #ece9e2;
+    border: none;
+    border-radius: 0;
+}
+
+window#waybar {
+    background: rgba(12, 14, 18, 0.94);
+    border-top: 1px solid rgba(236, 233, 226, 0.07);
+}
+
+#clock {
+    font-size: 13px;
+    color: #a8d8b9;
+    padding: 0 14px;
+}
+
+#battery {
+    font-size: 12px;
+    color: #b9b6ae;
+    padding: 0 14px;
+}
+
+#battery.charging,
+#battery.warning {
+    color: #a8d8b9;
+}
+
+#battery.critical {
+    color: #e06c5a;
+}
+
+#custom-atras,
+#custom-inicio,
+#custom-apps,
+#custom-panel,
+#custom-ventanas {
+    min-width: 50px;
+    min-height: 46px;
+    margin: 8px 1px;
+    padding: 0 2px;
+    border-radius: 16px;
+    background: #161922;
+    border: 1px solid rgba(236, 233, 226, 0.06);
+    font-size: 12px;
+    color: #e4e1da;
+}
+
+#custom-atras:hover,
+#custom-inicio:hover,
+#custom-apps:hover,
+#custom-panel:hover,
+#custom-ventanas:hover {
+    background: #202432;
+}
+
+#custom-apps {
+    background: #1b241f;
+    border-color: rgba(168, 216, 185, 0.45);
+    color: #a8d8b9;
+}
+
+#custom-panel {
+    background: #1b241f;
+    border-color: rgba(168, 216, 185, 0.45);
+    color: #a8d8b9;
+}

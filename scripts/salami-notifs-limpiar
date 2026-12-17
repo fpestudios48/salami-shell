@@ -1,0 +1,7 @@
+#!/bin/sh
+NOTIFS=${SALAMI_RUN_DIR:-/run/salami}/notifs
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"${NOTIFS}.lock" 2>/dev/null || true
+    flock 9 2>/dev/null || true
+fi
+: > "$NOTIFS"

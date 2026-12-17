@@ -1,0 +1,55 @@
+#!/bin/sh
+# salami-panel-estado: estado compacto para el centro de control.
+# Version ligera (2026-12-16): brillo y bateria por sysfs con `read`; volumen
+# (wpctl), bt (bluetoothctl) y wifi (iw) se leen de un fichero auxiliar para no
+# abrir un subshell por sustitucion de comandos; notifs contando
+# /run/salami/notifs en el propio sh. La llama salami-estado-service cada 3 s.
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+AUX=${SALAMI_PANEL_AUX:-}
+AUX_PROPIO=0
+if [ -z "$AUX" ]; then
+    AUX=$(mktemp /run/salami/panel-estado.XXXXXX 2>/dev/null) || AUX=$(mktemp "${TMPDIR:-/tmp}/salami-panel-estado.XXXXXX" 2>/dev/null) || exit 0
+    AUX_PROPIO=1
+fi
+trap 'if [ "$AUX_PROPIO" = 1 ]; then rm -f "$AUX"; fi' EXIT INT TERM
+: > "$AUX" 2>/dev/null || exit 0
+B=0
+BL="/sys/class/backlight/${SALAMI_BL_DEV:-ae94000.dsi.0}"
+if [ -r "$BL/brightness" ] && [ -r "$BL/max_brightness" ]; then
+    read -r A < "$BL/brightness"; read -r M < "$BL/max_brightness"
+    if [ "${M:-0}" -gt 0 ] 2>/dev/null; then B=$(( A * 100 / M )); fi
+fi
+V=0
+wpctl get-volume @DEFAULT_AUDIO_SINK@ > "$AUX" 2>/dev/null
+read -r S < "$AUX" 2>/dev/null
+if [ -n "${S:-}" ]; then
+    S=${S#Volume: }; S=${S%% *}
+    case "$S" in
+        1.00|1) V=100 ;;
+        0.*) V=${S#0.} ;;
+        *) V=0 ;;
+    esac
+    case "$V" in ''|*[!0-9]*) V=0 ;; esac
+fi
+BT=no
+if [ -e /sys/class/bluetooth/hci0 ]; then
+    bluetoothctl show > "$AUX" 2>/dev/null
+    while IFS= read -r L; do
+        case "$L" in *"Powered: yes"*) BT=yes; break ;; esac
+    done < "$AUX"
+fi
+N=0
+if [ -r "${SALAMI_RUN_DIR:-/run/salami}/notifs" ]; then
+    while IFS= read -r _l; do N=$(( N + 1 )); done < "${SALAMI_RUN_DIR:-/run/salami}/notifs"
+fi
+W=
+iw dev wlan0 link > "$AUX" 2>/dev/null
+while IFS= read -r L; do
+    case "$L" in
+        *SSID:*) W=${L#*SSID:}; W=${W# }; break ;;
+    esac
+done < "$AUX"
+C="?"
+[ -r /sys/class/power_supply/qcom-battmgr-bat/capacity ] && read -r C < /sys/class/power_supply/qcom-battmgr-bat/capacity
+printf "brillo=%s\nvolumen=%s\nbt=%s\nnotifs=%s\nwifi=%s\nbat=%s\n" "$B" "$V" "$BT" "$N" "$W" "$C"

@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+# salami-ventanas-list: escribe /run/salami/ventanas (id|app|titulo) desde sway.
+# Excluye la propia shell y las superficies del sistema (waybar/swaync/swaybg):
+# listarlas hacia que "Cerrar todas" matase la interfaz o ventanas que no son apps.
+import json, os, subprocess, glob
+env = dict(os.environ)
+env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+if not env.get("WAYLAND_DISPLAY"):
+    runtime = env["XDG_RUNTIME_DIR"]
+    w = sorted(glob.glob(runtime + "/wayland-*"))
+    if w: env["WAYLAND_DISPLAY"] = os.path.basename(w[0])
+if not env.get("SWAYSOCK"):
+    s = sorted(glob.glob(runtime + "/sway-ipc.*"))
+    if s: env["SWAYSOCK"] = s[0]
+try:
+    t = json.loads(subprocess.check_output(["swaymsg", "-t", "get_tree"], env=env, timeout=4))
+except Exception:
+    open("/run/salami/ventanas", "w").close(); raise SystemExit(0)
+EXCLUIR = ("salami-ui", "salami-ajustes", "waybar", "swaync", "swaybg", "wlr-")
+rows = []
+def limpiar(s, n):
+    s = str(s).replace("|", " ").replace("\n", " ").replace("\r", " ").replace("\0", "")
+    return s[:n]
+def walk(n):
+    a = n.get("app_id") or (n.get("window_properties") or {}).get("class") or ""
+    if n.get("pid") and a and not a.startswith(EXCLUIR):
+        i = n.get("id")
+        if isinstance(i, int) and i > 0:
+            rows.append((i, limpiar(a, 64), limpiar((n.get("name") or "").strip(), 48)))
+    for c in n.get("nodes", []) + n.get("floating_nodes", []):
+        walk(c)
+walk(t)
+with open("/run/salami/ventanas.tmp", "w") as f:
+    for i, a, title in rows:
+        f.write("%s|%s|%s\n" % (i, a, title.replace("|", " ")))
+os.replace("/run/salami/ventanas.tmp", "/run/salami/ventanas")

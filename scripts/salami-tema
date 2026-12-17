@@ -1,0 +1,124 @@
+#!/bin/sh
+# salami-tema: color de acento y fondo de la shell.
+#   salami-tema                      estado (color= / fondo=)
+#   salami-tema color turquesa|rojo|fucsia
+#   salami-tema fondo turquesa|rojo|fucsia
+# El acento va a /run/salami/tema (lo lee Shell.qml y el supervisor del teclado);
+# el fondo se cambia con el symlink fondo-ui.png y un tick para que QML recargue.
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+CONF=/home/salami/.config/salami/tema
+DIR=/usr/local/share/salami/fondos
+BASE=/usr/local/share/salami/fondo-ui.png
+
+leer() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+hex() { case "$1" in turquesa) echo 7fe6c0 ;; rojo) echo ff8a8a ;; fucsia) echo e9a6ff ;; *) return 1 ;; esac; }
+
+# Tinte = acento mezclado con negro 0.92 (misma formula que Shell.qml): el
+# fondo de los vidrios/velos del OSD sigue al tema activo y no tira a verde.
+tinte_hex() {
+    R=$(printf '%s' "$1" | cut -c1-2)
+    G=$(printf '%s' "$1" | cut -c3-4)
+    B=$(printf '%s' "$1" | cut -c5-6)
+    printf '%02x%02x%02x' $((0x$R * 8 / 100)) $((0x$G * 8 / 100)) $((0x$B * 8 / 100))
+}
+
+escribir_wob() {
+    TINTE=$(tinte_hex "$1")
+    mkdir -p /home/salami/.config/wob 2>/dev/null || return 0
+    cat > /home/salami/.config/wob/wob.ini <<EOF
+# wob.ini — generado por salami-tema: OSD de brillo/volumen con el color del tema.
+timeout = 1200
+max = 100
+width = 240
+height = 6
+border_size = 0
+border_offset = 0
+bar_padding = 0
+anchor = bottom
+margin = 70
+background_color = ${TINTE}d9
+bar_color = ${1}ff
+border_color = 00000000
+EOF
+}
+
+# wob lee su config al arrancar: al cambiar de tema se relanza la tuberia.
+reiniciar_wob() {
+    command -v wob >/dev/null 2>&1 || return 0
+    pkill -x wob 2>/dev/null || true
+    pkill -f '[t]ail -f /run/salami/wob' 2>/dev/null || true
+    [ -p /run/salami/wob ] || mkfifo /run/salami/wob 2>/dev/null || true
+    ( setsid sh -c 'tail -f /run/salami/wob | wob -c /home/salami/.config/wob/wob.ini' >/dev/null 2>&1 & )
+}
+
+SENAL_WAYBAR=1
+aplicar() {
+    C=$1
+    F=$2
+    mkdir -p /home/salami/.config/salami
+    printf 'color=%s\nfondo=%s\n' "$C" "$F" > "$CONF"
+    ACC=$(hex "$C")
+    printf '%s' "$ACC" > /run/salami/tema
+    if [ -f "$DIR/fondo-$F.png" ]; then
+        ln -sf "$DIR/fondo-$F.png" "$BASE"
+        # Tick para que QML recargue la imagen: las paginas usan
+        # fondo-ui.png?<tick> y asi no dependen de symlinks versionados.
+        TICK=$(date +%s%N)
+        printf '%s' "$TICK" > /run/salami/fondo-tick
+        # Escritorio: sway pinta el mismo wallpaper (no lleva la version "?tick",
+        # asi que se le pasa la ruta del tema para que recargue de verdad).
+        if [ -n "${SWAYSOCK:-}" ] && command -v swaymsg >/dev/null 2>&1; then
+            swaymsg output DSI-1 bg "$DIR/fondo-$F.png" fill >/dev/null 2>&1 || true
+        fi
+    fi
+    printf 'color=%s\nfondo=%s\n' "$C" "$F" > /run/salami/tema-estado
+    # OSD de brillo/volumen con el acento y el tinte del tema.
+    escribir_wob "$ACC"
+    reiniciar_wob
+    # Barra de estado: si hay plantilla, regenera su acento (waybar recarga con USR2).
+    TPLW=/usr/local/share/salami/waybar-style.css.in
+    if [ -f "$TPLW" ] && [ -d /home/salami/.config/waybar ]; then
+        sed "s/@ACCENT@/#$ACC/g" "$TPLW" > /home/salami/.config/waybar/style.css.tmp 2>/dev/null && mv -f /home/salami/.config/waybar/style.css.tmp /home/salami/.config/waybar/style.css
+        # Al arranque (aplicar) waybar aun no ha instalado su handler de USR2:
+        # una senal en ese instante lo mata. Solo se manda al cambiar en caliente.
+        if [ "$SENAL_WAYBAR" = 1 ]; then
+            pkill -USR2 -x waybar 2>/dev/null || true
+        fi
+    fi
+    # Notificaciones: regenera el estilo de swaync con el acento y lo recarga.
+    TPL=/usr/local/share/salami/swaync-style.css.in
+    if [ -f "$TPL" ] && [ -d /home/salami/.config/swaync ]; then
+        sed "s/@ACCENT@/#$(hex "$C")/g" "$TPL" > /home/salami/.config/swaync/style.css.tmp 2>/dev/null && mv -f /home/salami/.config/swaync/style.css.tmp /home/salami/.config/swaync/style.css
+        command -v swaync-client >/dev/null 2>&1 && timeout 2 swaync-client -rs >/dev/null 2>&1 || true
+    fi
+    pkill -x wvkbd-salami 2>/dev/null || pkill -x wvkbd-mobintl 2>/dev/null || true
+}
+
+case "$1" in
+    ''|estado)
+        printf 'color=%s\nfondo=%s\n' "$(leer color || echo turquesa)" "$(leer fondo || echo turquesa)" | tee /run/salami/tema-estado
+        ;;
+    color|fondo)
+        [ -n "$2" ] || { echo "uso: $0 color|fondo turquesa|rojo|fucsia" >&2; exit 2; }
+        hex "$2" >/dev/null || { echo "color no valido: $2" >&2; exit 2; }
+        C=$(leer color)
+        F=$(leer fondo)
+        # El color y el fondo van juntos: elegir tono recolorea tambien el wallpaper.
+        if [ "$1" = color ]; then C=$2; F=$2; fi
+        [ "$1" = fondo ] && F=$2
+        [ -n "$C" ] || C=turquesa
+        [ -n "$F" ] || F=turquesa
+        aplicar "$C" "$F"
+        echo "color=$C fondo=$F"
+        ;;
+    aplicar)
+        C=$(leer color)
+        F=$(leer fondo)
+        [ -n "$C" ] || C=turquesa
+        [ -n "$F" ] || F=turquesa
+        SENAL_WAYBAR=0
+        aplicar "$C" "$F"
+        ;;
+    *) echo "uso: $0 [estado|color|fondo] [turquesa|rojo|fucsia]" >&2; exit 2 ;;
+esac

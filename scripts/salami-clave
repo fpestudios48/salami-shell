@@ -1,0 +1,61 @@
+#!/bin/sh
+# salami-clave: clave de bloqueo del movil (usuario salami; swaylock la valida por PAM).
+# El estado y el cambio los hace el helper root salamid (salami-ctl); este script
+# ya no lee /etc/shadow ni ejecuta passwd como root.
+# uso: salami-clave estado | poner | quitar
+CTL=/usr/local/bin/salami-ctl
+
+estado() {
+    "$CTL" clave.estado 2>/dev/null || echo "sin definir"
+}
+
+poner() {
+    echo "Clave de bloqueo del movil (usuario salami). No se muestra al escribir."
+    printf 'Nueva clave: '
+    if [ -t 0 ]; then stty -echo 2>/dev/null; fi
+    IFS= read -r c1
+    printf '\n'
+    printf 'Repite la clave: '
+    IFS= read -r c2
+    printf '\n'
+    if [ -t 0 ]; then stty echo 2>/dev/null; fi
+    if [ -z "$c1" ] || [ "$c1" != "$c2" ]; then
+        echo "las claves no coinciden o estan vacias"
+        printf 'Pulsa Enter para cerrar. '; read -r _
+        exit 1
+    fi
+    if printf '%s\n' "$c1" | "$CTL" clave.poner >/dev/null 2>&1; then
+        :
+    else
+        echo "no se pudo cambiar la clave"
+        printf 'Pulsa Enter para cerrar. '; read -r _
+        exit 1
+    fi
+    unset c1 c2
+    if [ "$(estado)" = definida ]; then
+        echo "Bloqueo activado. Se pedira la clave al bloquear (gesto o 5 min de inactividad)."
+        /usr/local/bin/salami-avisar "Bloqueo activado" "La pantalla se bloquea con clave." 2>/dev/null || true
+    else
+        echo "AVISO: la clave no ha quedado definida; el bloqueo sigue desactivado."
+    fi
+    printf 'Pulsa Enter para cerrar. '; read -r _
+}
+
+quitar() {
+    printf 'Quitar la clave deja el movil SIN pantalla de bloqueo. Escribe SI: '
+    read -r R
+    [ "$R" = "SI" ] || { echo "cancelado"; printf 'Pulsa Enter para cerrar. '; read -r _; exit 0; }
+    if "$CTL" clave.quitar >/dev/null 2>&1; then
+        echo "clave eliminada; el bloqueo queda desactivado"
+    else
+        echo "no se pudo eliminar la clave"
+    fi
+    printf 'Pulsa Enter para cerrar. '; read -r _
+}
+
+case "${1:-estado}" in
+    estado) estado ;;
+    poner) poner ;;
+    quitar) quitar ;;
+    *) echo "uso: $0 estado|poner|quitar" >&2; exit 2 ;;
+esac

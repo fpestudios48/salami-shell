@@ -1,0 +1,14 @@
+#!/bin/sh
+# salami-cam-dev: imprime el nodo /dev/videoN de captura del IMX890
+# (msm_vfe2_video0). El numero depende del registro de los VFE: el 2026-12-16,
+# con IRIS y el set de camara completo, es /dev/video8 (antes /dev/video6).
+# SALAMI_CAM_DEV lo fuerza. Sale 1 si no hay nodo.
+if [ -n "${SALAMI_CAM_DEV:-}" ]; then echo "$SALAMI_CAM_DEV"; exit 0; fi
+for f in /sys/class/video4linux/video*/name; do
+    if [ "$(cat "$f" 2>/dev/null)" = "msm_vfe2_video0" ]; then
+        echo "/dev/$(basename "$(dirname "$f")")"
+        exit 0
+    fi
+done
+[ -e /dev/video6 ] && { echo /dev/video6; exit 0; }
+exit 1

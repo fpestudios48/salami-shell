@@ -1,0 +1,33 @@
+#!/bin/sh
+# salami-osd: un solo OSD para brillo y volumen, con el color del tema.
+# Si la shell esta visible (su ventana esta en el arbol de sway) sale el toast
+# propio de la shell; si hay una app a pantalla completa encima, sale la barra
+# wob. Nunca los dos a la vez (antes se solapaban en la parte de abajo).
+# Uso: salami-osd TITULO VALOR [CUERPO]   (VALOR 0..100 para la barra wob)
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+RUN_DIR=${SALAMI_RUN_DIR:-/run/salami}
+TITULO=${1:-}
+VALOR=${2:-0}
+CUERPO=${3:-$VALOR %}
+case "$VALOR" in ''|*[!0-9]*) VALOR=0 ;; esac
+TITULO=$(printf '%s' "$TITULO" | tr '|\n' '  ')
+CUERPO=$(printf '%s' "$CUERPO" | tr '|\n' '  ')
+
+shell_visible() {
+    command -v swaymsg >/dev/null 2>&1 || return 1
+    swaymsg -t get_tree 2>/dev/null | grep -q '"app_id": "salami-ui-bin"'
+}
+
+if shell_visible; then
+    # Aviso efimero: escribe /run/salami/aviso sin pasar por el historial de
+    # notificaciones (el brillo/volumen no son notificaciones).
+    printf '%s|%s|%s' "$TITULO" "$CUERPO" "$(date +%s%N)" > /run/salami/aviso.tmp 2>/dev/null && mv -f /run/salami/aviso.tmp /run/salami/aviso 2>/dev/null
+    exit 0
+fi
+
+# Solo escribir en el FIFO si wob esta vivo: abrir un FIFO sin lector bloquea.
+if [ -p "$RUN_DIR/wob" ] && pidof wob >/dev/null 2>&1; then
+    timeout 1 sh -c "printf '%s\\n' \"$VALOR\" > '$RUN_DIR/wob'" 2>/dev/null
+fi
+exit 0

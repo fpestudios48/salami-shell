@@ -1,0 +1,28 @@
+#!/bin/sh
+# salami-avisar: aviso de la shell (OSD propio + historial de notificaciones).
+# Uso: salami-avisar "titulo" "cuerpo"
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+
+TITULO=${1:-salami}
+CUERPO=${2:-}
+RUN_DIR=${SALAMI_RUN_DIR:-/run/salami}
+NOTIFS="$RUN_DIR/notifs"
+LOCK="${NOTIFS}.lock"
+TMP="${NOTIFS}.$$.tmp"
+AVISO="$RUN_DIR/aviso"
+AVISO_TMP="${AVISO}.$$.tmp"
+trap 'rm -f "$TMP" "$AVISO_TMP"' EXIT INT TERM
+mkdir -p "$RUN_DIR" 2>/dev/null
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null || true
+    flock 9 2>/dev/null || true
+fi
+
+# Historial para la pagina de Notificaciones (mas reciente primero, max 20).
+TITULO_L=$(printf '%s' "$TITULO" | tr '|\n' '  ')
+CUERPO_L=$(printf '%s' "$CUERPO" | tr '|\n' '  ')
+TS=$(date +%s)
+{ printf '%s|%s|%s\n' "$TS" "$TITULO_L" "$CUERPO_L"; head -n 19 "$NOTIFS" 2>/dev/null; } > "$TMP" 2>/dev/null && mv -f "$TMP" "$NOTIFS"
+
+# OSD de la shell.
+printf '%s|%s|%s' "$TITULO" "$CUERPO" "$(date +%s%N)" > "$AVISO_TMP" 2>/dev/null && mv -f "$AVISO_TMP" "$AVISO" 2>/dev/null

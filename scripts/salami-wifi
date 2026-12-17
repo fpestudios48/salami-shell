@@ -1,0 +1,22 @@
+#!/bin/sh
+# salami-wifi (usuario): cliente de salamid. El trabajo con privilegios (iw scan,
+# wpa_supplicant, udhcpc, /root/.config/wpa_supplicant.conf) lo hace el helper
+# root /usr/local/libexec/salami/wifi-root a traves de /usr/local/bin/salami-ctl.
+# La clave WiFi viaja por stdin (salami-ctl la mete en la peticion local; nunca en argv).
+# uso: salami-wifi scan|redes|connect <ssid>|connect-open <ssid>|disconnect|status|autostart|off
+CTL=/usr/local/bin/salami-ctl
+case "${1:-}" in
+    scan)         exec "$CTL" wifi.scan ;;
+    redes)        exec "$CTL" wifi.redes ;;
+    status)       exec "$CTL" wifi.status ;;
+    disconnect)   exec "$CTL" wifi.disconnect ;;
+    autostart)    exec "$CTL" wifi.autostart ;;
+    off)          exec "$CTL" wifi.off ;;
+    connect)
+        [ $# -eq 2 ] || { echo "uso: $0 connect <ssid>" >&2; exit 2; }
+        exec "$CTL" wifi.connect "$2" ;;
+    connect-open)
+        [ $# -eq 2 ] || { echo "uso: $0 connect-open <ssid>" >&2; exit 2; }
+        exec "$CTL" wifi.connect-open "$2" ;;
+    *) echo "uso: $0 scan|redes|connect <ssid>|connect-open <ssid>|disconnect|status|autostart|off" >&2; exit 2 ;;
+esac

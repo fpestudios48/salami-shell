@@ -1,0 +1,125 @@
+#!/bin/sh
+# salami-rotar: estado y aplicacion de la rotacion de la pantalla (DSI-1).
+#
+# Modelo (reescrito 2026-12-16):
+#   - La rotacion es un numero 0..3: 0=normal, 1=90, 2=180, 3=270. Se guarda
+#     en /home/salami/.config/salami/rotacion y se replica en .config/salami/rotation
+#     (lo lee la UI Qt al arrancar).
+#   - La orientacion la decide salami-autorotate (sensores) o el usuario. La
+#     Shell NO fuerza la vuelta a vertical: si la pantalla queda en horizontal
+#     (solo en el modo prueba de salami-autorotate o con "forzar"), ahi se
+#     queda mostrando su lienzo vertical escalado.
+#   - "fijar N" lo usa la automatica: silencioso y NO marca rotacion manual.
+#   - "normal", "180", "invertir", "forzar" y el escape sin argumentos son
+#     acciones del usuario: dejan /run/salami/rotacion-manual para que la
+#     automatica no las pise durante SALAMI_MANUAL_TTL (600 s).
+#   - "aplicar" restaura la guardada al arrancar la sesion y nunca arranca en
+#     horizontal (1|3 -> 0).
+#
+# Uso:
+#   salami-rotar fijar 0|1|2|3   fija una rotacion exacta (automatica; silencioso)
+#   salami-rotar normal          0 (vertical normal)
+#   salami-rotar 180             2 (vertical invertida)
+#   salami-rotar invertir        0 <-> 2
+#   salami-rotar forzar          ciclo 0->1->2->3->0 (prueba)
+#   salami-rotar aplicar         aplica la guardada al arrancar; nunca horizontal
+#   salami-rotar estado          imprime estado y sale
+#   salami-rotar                 escape: en horizontal vuelve a normal; si ya
+#                                es vertical avisa de que no hay horizontal
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+
+CONF_DIR=${SALAMI_CONFIG_DIR:-/home/salami/.config/salami}
+R="$CONF_DIR/rotacion"
+SHELL_ROT=$CONF_DIR/rotation
+MANUAL=/run/salami/rotacion-manual
+LOG=${SALAMI_ROTAR_LOG:-/run/salami/rotar.log}
+
+log() { printf '%s [rotar] %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >>"$LOG" 2>/dev/null; }
+leer_rot() { cat "$R" 2>/dev/null || echo 0; }
+case "$(leer_rot)" in 0|1|2|3) ROT=$(leer_rot) ;; *) ROT=0 ;; esac
+
+S=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.* 2>/dev/null | head -1)
+[ -n "$S" ] && export SWAYSOCK="$S"
+
+actual() {
+    swaymsg -t get_outputs 2>/dev/null | sed -n 's/^[[:space:]]*"transform": "\([a-zA-Z0-9-]*\)",*$/\1/p' | head -1
+}
+ang_de() { case "$1" in 0) echo normal ;; 1) echo 90 ;; 2) echo 180 ;; 3) echo 270 ;; esac; }
+
+SILENCIOSO=0
+NUEVO=
+case "${1:-}" in
+    estado)
+        ANG=$(ang_de "$ROT")
+        ACT=$(actual)
+        AUTO=no; [ -f /run/salami/autorotate.pid ] && AUTO=si
+        MAN=no
+        if [ -f "$MANUAL" ]; then
+            m=$(cat "$MANUAL" 2>/dev/null || echo 0)
+            case "$m" in ''|*[!0-9]*) m=0 ;; esac
+            MAN="si $(( $(date +%s) - m ))s"
+        fi
+        echo "guardada=$ROT ($ANG) efectiva=${ACT:-desconocida} auto=$AUTO manual=$MAN"
+        exit 0 ;;
+    fijar)
+        NUEVO=${2:-}
+        case "$NUEVO" in 0|1|2|3) ;; *) echo "uso: $0 fijar 0|1|2|3" >&2; exit 2 ;; esac
+        SILENCIOSO=1 ;;
+    normal) NUEVO=0 ;;
+    180) NUEVO=2 ;;
+    invertir)
+        case "$ROT" in 2) NUEVO=0 ;; *) NUEVO=2 ;; esac ;;
+    forzar) NUEVO=$(( (ROT + 1) % 4 )) ;;
+    aplicar)
+        case "$ROT" in 1|3) NUEVO=0 ;; *) NUEVO=$ROT ;; esac
+        SILENCIOSO=1 ;;
+    "")
+        case "$ROT" in
+            1|3) NUEVO=0 ;;   # escape: de horizontal a vertical en un paso
+            *)
+                /usr/local/bin/salami-avisar "Pantalla" "La interfaz es vertical: rotacion horizontal no disponible"
+                exit 0 ;;
+        esac ;;
+    *)
+        echo "uso: $0 [estado | fijar 0|1|2|3 | normal | 180 | invertir | forzar | aplicar]" >&2
+        exit 2 ;;
+esac
+
+ANG=$(ang_de "$NUEVO")
+mkdir -p "$CONF_DIR" 2>/dev/null
+echo "$NUEVO" > "$R"
+echo "$NUEVO" > "$SHELL_ROT" 2>/dev/null
+
+# Con el panel en DPMS off el transform se acepta pero no se aplica: despertar
+# la salida antes de girar y verificar despues (regla #R09).
+swaymsg output DSI-1 dpms on >/dev/null 2>&1
+if ! swaymsg output DSI-1 transform "$ANG" >/dev/null 2>&1; then
+    [ "$SILENCIOSO" = 1 ] || echo "salami-rotar: no hay sesion sway; rotacion guardada=$NUEVO ($ANG)" >&2
+    log "fijada $NUEVO ($ANG) sin sway"
+    exit 3
+fi
+
+ACT=$(actual)
+if [ -n "$ACT" ] && [ "$ACT" != "$ANG" ]; then
+    [ "$SILENCIOSO" = 1 ] || echo "salami-rotar: aplicado $ANG pero la salida dice $ACT" >&2
+    log "fijada $NUEVO ($ANG) fallo efectiva=${ACT:-?}"
+    exit 4
+fi
+
+if [ "$SILENCIOSO" = 0 ] && [ "${1:-}" != "aplicar" ]; then
+    case "$NUEVO" in
+        2) /usr/local/bin/salami-avisar "Pantalla" "Pantalla invertida: pulsa Rotar para volver" ;;
+        0) /usr/local/bin/salami-avisar "Pantalla" "Pantalla normal" ;;
+        1|3) /usr/local/bin/salami-avisar "Pantalla" "Rotacion: $ANG (horizontal)" ;;
+    esac
+fi
+# El gesto depende del tamano de la salida; el supervisor de lisgd lo relanza.
+pkill -x lisgd 2>/dev/null
+# Solo una accion del usuario arma la prioridad manual de la automatica.
+if [ "$SILENCIOSO" = 0 ] && [ "${1:-}" != "aplicar" ]; then
+    date +%s > "$MANUAL" 2>/dev/null || true
+fi
+log "fijada $NUEVO ($ANG) silencioso=$SILENCIOSO"
+exit 0

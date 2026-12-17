@@ -1,0 +1,14 @@
+#!/bin/sh
+# salami-notifs-quitar <ts>: quita una notificacion del historial de la shell.
+NOTIFS=${SALAMI_RUN_DIR:-/run/salami}/notifs
+[ -n "$1" ] || exit 2
+case "$1" in *[!0-9]*) echo "id invalido" >&2; exit 2 ;; esac
+LOCK="${NOTIFS}.lock"
+TMP="${NOTIFS}.$$.tmp"
+trap 'rm -f "$TMP"' EXIT INT TERM
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null || true
+    flock 9 2>/dev/null || true
+fi
+awk -F'|' -v id="$1" '$1 != id' "$NOTIFS" > "$TMP" 2>/dev/null && mv -f "$TMP" "$NOTIFS"
+exit 0

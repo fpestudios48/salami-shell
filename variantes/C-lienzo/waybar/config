@@ -1,0 +1,17 @@
+// SALAMI · variante C «Lienzo» — pulso inferior
+// waybar 0.15.0. Un unico modulo de 3 px de alto en el centro del borde
+// inferior: es la firma del sistema y el unico blanco tactil permanente
+// (abre el panel). El resto de la pantalla es de la app.
+{
+    "layer": "top",
+    "position": "bottom",
+    "height": 20,
+    "spacing": 0,
+    "modules-center": ["custom/pulso"],
+
+    "custom/pulso": {
+        "format": " ",
+        "tooltip": false,
+        "on-click": "/usr/local/bin/salami-panel"
+    }
+}

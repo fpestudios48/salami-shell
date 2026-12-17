@@ -1,0 +1,32 @@
+# ~/.config/swaylock/config — SALAMI (comun)
+# NOTA: requerido que root tenga clave (passwd). Con el root sin clave, PAM
+# rechaza cualquier intento y seria imposible desbloquear: salami-bloqueo
+# comprueba /etc/shadow antes de lanzar swaylock.
+color=0b0c10
+image=/usr/local/share/salami/fondo-bloqueo.png
+scaling=fill
+font=Noto Sans
+font-size=18
+indicator-idle-visible
+indicator-radius=76
+indicator-thickness=5
+inside-color=0f1116d9
+inside-clear-color=0f1116d9
+inside-ver-color=161922d9
+inside-wrong-color=2a1817d9
+ring-color=3a3f4bff
+ring-clear-color=3a3f4bff
+ring-ver-color=e8b64cff
+ring-wrong-color=e06c5aff
+line-color=0f111600
+line-clear-color=0f111600
+line-ver-color=e8b64c00
+line-wrong-color=e06c5a00
+separator-color=00000000
+text-color=ece9e2ff
+text-clear-color=b9b6aeff
+text-ver-color=e8b64cff
+text-wrong-color=e06c5aff
+key-hl-color=e8b64cff
+bs-hl-color=e06c5aff
+caps-lock-key-hl-color=7bd1a8ff

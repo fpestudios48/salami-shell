@@ -1,0 +1,25 @@
+#!/bin/sh
+# salami-foto-rotar: fija el angulo de la FOTO (no de la pantalla) y lo deja dicho.
+# Uso: salami-foto-rotar            -> cicla -90 -> 0 -> 90 -> 180 -> auto
+#      salami-foto-rotar -90|0|90|180|auto
+# La foto usa el angulo que diga /etc/salami-rotacion-foto; la vista previa usa el mismo
+# valor (rotPreview en Camara.qml). Sirve para corregir a mano si la foto sale girada.
+set -u
+CFG=/etc/salami-rotacion-foto
+case "${1:-}" in
+    -90|0|90|180) echo "$1" > "$CFG"; echo "foto: $1"; exit 0 ;;
+    auto) rm -f "$CFG"; echo "foto: auto (lo decide el transform de la pantalla)"; exit 0 ;;
+    "") ;;
+    *) echo "uso: $0 [-90|0|90|180|auto]"; exit 2 ;;
+esac
+ACT=$(cat "$CFG" 2>/dev/null || echo auto)
+case "$ACT" in
+    -90) NUEVO=0 ;;
+    0) NUEVO=90 ;;
+    90) NUEVO=180 ;;
+    180) NUEVO=auto ;;
+    *) NUEVO=-90 ;;
+esac
+if [ "$NUEVO" = auto ]; then rm -f "$CFG"; MSG="Foto: automatico"; else echo "$NUEVO" > "$CFG"; MSG="Foto: $NUEVO"; fi
+echo "$MSG"
+/usr/local/bin/salami-avisar "Rotacion" "$MSG" >/dev/null 2>&1

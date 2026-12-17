@@ -1,0 +1,18 @@
+#!/bin/sh
+# salami-bloqueo: bloquea solo si el usuario salami tiene clave; evita dejar el
+# movil sin salida (swaylock usa PAM y rechazaria todo sin clave). El estado lo
+# consulta salamid; no lee /etc/shadow.
+# shellcheck source=/dev/null
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+
+swaync-client --close-panel --skip-wait >/dev/null 2>&1
+pkill -USR1 wvkbd-salami 2>/dev/null
+
+if [ "$(/usr/local/bin/salami-ctl clave.estado 2>/dev/null)" = "definida" ]; then
+    exec swaylock -f -C /home/salami/.config/swaylock/config
+fi
+
+/usr/local/bin/salami-avisar "Bloqueo no disponible" \
+    "Define una clave (Ajustes > Bloqueo de pantalla) para activar la pantalla de bloqueo."
+echo "salami-bloqueo: usuario salami sin clave; no se bloquea (evita trampa sin salida)" >&2
+exit 3

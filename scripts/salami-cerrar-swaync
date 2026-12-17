@@ -1,0 +1,7 @@
+#!/bin/sh
+# salami-cerrar-swaync: cierra el centro de control de swaync.
+# Es una capa 'overlay' del compositor (layer-shell): si esta abierto se pinta ENCIMA
+# de la ventana de la shell y parece que hay dos paneles a la vez (2026-12-10).
+[ -r /usr/local/bin/salami-env.sh ] && . /usr/local/bin/salami-env.sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+exec swaync-client --close-panel --skip-wait >/dev/null 2>&1

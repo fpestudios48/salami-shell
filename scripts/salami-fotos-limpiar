@@ -1,0 +1,24 @@
+#!/bin/sh
+# salami-fotos-limpiar: retencion de fotos. Cada foto deja un BMP (9 MB) y un JPEG (350 kB).
+# Se conservan los ultimos N BMP y TODOS los JPEG; el BMP se borra solo si su JPEG existe.
+# Uso: salami-fotos-limpiar [-n 30] [-q]
+set -u
+N=${SALAMI_BMP_RETENCION:-30}
+QUIET=0
+while [ $# -gt 0 ]; do case "$1" in -n) N=$2; shift 2 ;; -q) QUIET=1; shift ;; -h|*) echo "uso: $0 [-n N] [-q]"; exit 2 ;; esac; done
+DIR=${SALAMI_PICTURES_DIR:-/home/Pictures}
+say() { [ "$QUIET" = 1 ] || echo "$*"; }
+total=0; borrados=0
+TMP=$(mktemp /run/salami/fotos-limpiar.XXXXXX 2>/dev/null) || TMP=$(mktemp "${TMPDIR:-/tmp}/salami-fotos-limpiar.XXXXXX") || { say "sin temporal"; exit 1; }
+trap 'rm -f "$TMP"' EXIT INT TERM
+ls -1t -- "$DIR"/foto-*.bmp 2>/dev/null | tail -n +$((N + 1)) > "$TMP"
+while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    total=$((total + 1))
+    j="${f%.bmp}.jpg"
+    if [ -s "$j" ]; then
+        rm -f -- "$f" && borrados=$((borrados + 1))
+    fi
+done < "$TMP"
+say "retencion: $N BMP; candidatos=$total borrados=$borrados"
+exit 0

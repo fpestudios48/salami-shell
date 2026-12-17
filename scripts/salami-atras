@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+# salami-atras: "atras" del sistema para el prototipo config-only.
+# Orden: 1) ocultar teclado  2) cerrar capas (panel/lanzador)
+#        3) si hay 2+ ventanas, enfocar la anterior  4) si no, ir al inicio.
+# Limitacion conocida: sway no tiene historial MRU ni "back" de app; se usa
+# "focus prev" (orden de mosaico) como aproximacion. Ver doc, riesgos.
+import json
+import os
+import subprocess
+import sys
+
+# Traza del gesto y retorno haptico (2026-12-10). Va aqui, en Python: este script no es sh.
+try:
+    import datetime as _dt
+    with open("/home/log/salami-gestos.log", "a") as _f:
+        _f.write(_dt.datetime.now().isoformat(timespec="seconds") + " salami-atras\n")
+except Exception:
+    pass
+try:
+    subprocess.Popen(["/usr/local/bin/salami-vibra", "25"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except Exception:
+    pass
+
+ENTORNO = dict(os.environ)
+ENTORNO.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+ENTORNO.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+try:
+    if not ENTORNO.get("WAYLAND_DISPLAY"):
+        import glob
+        discos = sorted(glob.glob("/run/user/1000/wayland-*"))
+        if discos:
+            ENTORNO["WAYLAND_DISPLAY"] = os.path.basename(discos[0])
+    if not ENTORNO.get("SWAYSOCK"):
+        import glob
+        sockets = sorted(glob.glob("/run/user/1000/sway-ipc.*"))
+        if sockets:
+            ENTORNO["SWAYSOCK"] = sockets[0]
+except OSError:
+    pass
+
+
+def correr(*args, **kw):
+    try:
+        return subprocess.run(args, env=ENTORNO, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=4, **kw)
+    except Exception:
+        return None
+
+
+def arbol():
+    try:
+        salida = subprocess.check_output(["swaymsg", "-t", "get_tree"],
+                                         env=ENTORNO, timeout=3)
+        return json.loads(salida)
+    except Exception:
+        return None
+
+
+def ventanas(nodos):
+    for n in nodos:
+        if n.get("pid") and (n.get("app_id") or n.get("window_properties")):
+            yield n
+        yield from ventanas(n.get("nodes", []) + n.get("floating_nodes", []))
+
+
+def enfocado(nodos):
+    for n in nodos:
+        if n.get("focused"):
+            return n
+        r = enfocado(n.get("nodes", []) + n.get("floating_nodes", []))
+        if r:
+            return r
+    return None
+
+
+def main():
+    # 1) teclado en pantalla: ocultar (SIGUSR1; si ya estaba oculto, no-op)
+    correr("pkill", "-USR1", "wvkbd-salami")
+    # 2) capas
+    correr("swaync-client", "--close-panel", "--skip-wait")
+    correr("pkill", "-x", "wofi")
+    # 3) ventanas
+    t = arbol()
+    # Un reproductor externo (mpv de salami-video-play) se cierra con el gesto de atras.
+    foco = enfocado(t.get("nodes", []) if t else [])
+    if foco is not None:
+        app = (foco.get("app_id") or (foco.get("window_properties") or {}).get("class") or "").lower()
+        if app == "mpv" or app.startswith("mpv"):
+            correr("pkill", "-x", "mpv")
+            return 0
+    total = len(list(ventanas(t.get("nodes", []) if t else [])))
+    if total >= 2:
+        if correr("swaymsg", "focus", "prev") is not None:
+            return 0
+    # 4) inicio
+    os.execv("/usr/local/bin/salami-lanzador", ["salami-lanzador"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

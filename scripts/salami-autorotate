@@ -1,0 +1,293 @@
+#!/bin/sh
+# salami-autorotate: rotacion automatica de la pantalla segun el acelerometro
+# del SSC (QMI 0x190). C5, 2026-12-09. Revisado 2026-12-09 (bug rotacion 180).
+#
+# Lee muestras del cliente libssc "salami-ssc-accel" (lineas "x y z" con el
+# vector de arriba en el marco del dispositivo) y fija la rotacion con
+# "salami-rotar fijar N" (swaymsg output DSI-1 transform 0/90/180/270).
+#
+# Reglas (revision 2026-12-09, tras el fallo reportado):
+#   - Con el movil PLANO (|z| > UMBRAL_PLANO, boca arriba o boca abajo) NO hay
+#     orientacion fiable: se mantiene la rotacion y no se toca la pantalla.
+#   - La orientacion debe ser ESTABLE: MUESTRAS seguidas (por defecto 8 a 4 Hz =
+#     2 s) en el mismo bucket, con el eje dominante claramente dominante
+#     (>= UMBRAL_EJE y el otro eje en el plano < UMBRAL_SEC). Esto evita que un
+#     movimiento momentaneo (girar el movil en la mano) dispare 90/180/270.
+#   - 180 (boca abajo) exige MUESTRAS_180 (12 = 3 s) por ser el cambio mas
+#     disruptivo.
+#   - ESPERA_CAMBIO segundos entre cambios.
+#   - Por defecto se rota en las cuatro orientaciones (0/90/180/270): la UI ya
+#     tiene 11 paginas adaptadas al horizontal (2026-12-16). Con
+#     SALAMI_AUTOROTATE_HORIZONTAL=0 se limita a vertical (0/2).
+#   - Manual manda: si el usuario acaba de girar a mano (salami-rotar
+#     invertir/normal/180/forzar deja /run/salami/rotacion-manual), la
+#     automatica no cambia nada durante SALAMI_MANUAL_TTL (600 s).
+#   - Se puede parar de verdad: "salami-autorotate --parar" (el nombre de
+#     proceso se trunca a 15 letras y pkill/killall no lo encuentran). Si existe
+#     /home/salami/.config/salami/autorotate-off, el demonio no arranca (queda parado tras
+#     reiniciar hasta retirar el fichero).
+#
+# Modos:
+#   (sin args) / --svc   demonio: ssc-accel -> rotar; reintenta si el sensor cae
+#   --fake X Y Z         una muestra y sale (prueba sin sensor)
+#   --stdin              lee lineas "x y z" de la entrada estandar (pruebas)
+#   --bucket X Y Z       imprime el bucket de una muestra y sale (pruebas)
+#   --estado             imprime estado y sale
+#   --parar              para la instancia en marcha y sale
+#
+# Variables: SALAMI_MUESTRAS (8), SALAMI_MUESTRAS_180 (12),
+# SALAMI_UMBRAL_EJE (8), SALAMI_UMBRAL_SEC (4), SALAMI_UMBRAL_PLANO (7),
+# SALAMI_ESPERA_CAMBIO (2), SALAMI_UMBRAL_PLANO (7), SALAMI_MANUAL_TTL (600).
+set -u
+export PATH=/usr/local/bin:/usr/bin:/bin:/sbin:/usr/sbin
+CONF_DIR=${SALAMI_CONFIG_DIR:-/home/salami/.config/salami}
+ROT_FILE=$CONF_DIR/rotacion
+LOG=${SALAMI_AUTOROTATE_LOG:-/run/salami/autorotate.log}
+PIDF=${SALAMI_AUTOROTATE_PIDF:-/run/salami/autorotate.pid}
+ESTADO=${SALAMI_AUTOROTATE_ESTADO:-/run/salami/autorotate.estado}
+OFF_MARKER=${SALAMI_AUTOROTATE_OFF:-/home/salami/.config/salami/autorotate-off}
+MANUAL_MARKER=${SALAMI_MANUAL_MARKER:-/run/salami/rotacion-manual}
+ROTAR=${SALAMI_ROTAR:-/usr/local/bin/salami-rotar}
+UMBRAL_EJE=${SALAMI_UMBRAL_EJE:-8}
+UMBRAL_SEC=${SALAMI_UMBRAL_SEC:-4}
+UMBRAL_PLANO=${SALAMI_UMBRAL_PLANO:-7}
+MUESTRAS=${SALAMI_MUESTRAS:-8}
+MUESTRAS_180=${SALAMI_MUESTRAS_180:-12}
+ESPERA_CAMBIO=${SALAMI_ESPERA_CAMBIO:-2}
+MANUAL_TTL=${SALAMI_MANUAL_TTL:-600}
+HORIZONTAL=${SALAMI_AUTOROTATE_HORIZONTAL:-1}
+
+log() { printf '%s [autorotate] %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >>"$LOG" 2>/dev/null; }
+
+rotar() { "$ROTAR" fijar "$1" >/dev/null 2>&1; }
+
+entera() {
+    v=$1
+    v=${v#-}
+    v=${v%%.*}
+    [ -n "$v" ] || v=0
+    case "$v" in *[!0-9]*) v=0 ;; esac
+    printf '%s' "$v"
+}
+
+# bucket: 0=normal, 1=transform 90, 2=transform 180, 3=transform 270.
+# plano = |z| grande (movil plano, sin orientacion fiable); ambiguo = el eje
+# dominante no lo es lo bastante (diagonal, en movimiento).
+bucket() {
+    ax=$(entera "$1"); ay=$(entera "$2"); az=$(entera "$3")
+    if [ "$az" -gt "$UMBRAL_PLANO" ]; then echo plano; return; fi
+    if [ "$ay" -ge "$UMBRAL_EJE" ] && [ "$ax" -lt "$UMBRAL_SEC" ]; then
+        case "$2" in -*) echo 2 ;; *) echo 0 ;; esac
+        return
+    fi
+    if [ "$ax" -ge "$UMBRAL_EJE" ] && [ "$ay" -lt "$UMBRAL_SEC" ]; then
+        [ "$HORIZONTAL" = 1 ] || { echo ambiguo_h; return; }
+        # 2026-12-16 (prueba fisica, mapa x y z): x<0 (borde superior a la
+        # derecha) -> 270; x>0 (a la izquierda) -> 90. El sentido horizontal
+        # de la tabla original estaba intercambiado.
+        case "$1" in -*) echo 3 ;; *) echo 1 ;; esac
+        return
+    fi
+    echo ambiguo
+}
+
+# Sincroniza "aplicado" con la rotacion efectiva de sway (o la guardada).
+sincronizar() {
+    act=$("$ROTAR" estado 2>/dev/null | sed -n 's/.*efectiva=\([a-zA-Z0-9-]*\).*/\1/p')
+    case "$act" in
+        normal) aplicado=0 ;;
+        90) aplicado=1 ;;
+        180) aplicado=2 ;;
+        270) aplicado=3 ;;
+        *) aplicado=$(cat "$ROT_FILE" 2>/dev/null || echo 0); case "$aplicado" in 0|1|2|3) ;; *) aplicado=0 ;; esac ;;
+    esac
+    ultimo=""; cuenta=0; ultimo_cambio=0; fallos=0; ultimo_fallo=0
+    ultimo_aviso_manual=0; muestras=0; ultimo_plano=0
+}
+
+manual_activo() {
+    [ -f "$MANUAL_MARKER" ] || return 1
+    m=$(cat "$MANUAL_MARKER" 2>/dev/null || echo "")
+    case "$m" in ''|*[!0-9]*) return 1 ;; esac
+    ahora=$(date +%s)
+    [ $((ahora - m)) -lt "$MANUAL_TTL" ] || return 1
+    if [ $((ahora - ultimo_aviso_manual)) -ge 30 ]; then
+        ultimo_aviso_manual=$ahora
+        log "rotacion manual hace $((ahora - m)) s; la automatica no toca la pantalla"
+    fi
+    return 0
+}
+
+publicar_estado() {
+    { printf 'aplicado=%s bucket=%s cuenta=%s muestras=%s plano=%s\n' \
+        "$aplicado" "${ultimo:-ninguno}" "$cuenta" "$muestras" "$ultimo_plano" >"$ESTADO.tmp" \
+        && mv -f "$ESTADO.tmp" "$ESTADO"; } 2>/dev/null
+    return 0
+}
+
+procesar() {
+    x=$1; y=$2; z=$3
+    case "$x$y$z" in *[!0-9+.-]*) return ;; esac
+    muestras=$((muestras + 1))
+    b=$(bucket "$x" "$y" "$z")
+    case "$b" in
+        plano)
+            # Movil plano: HOLD. Se reinicia la cuenta para no encadenar
+            # muestras de antes/depues del plano.
+            ultimo=""; cuenta=0; ultimo_plano=1
+            [ $((muestras % 40)) -eq 0 ] && publicar_estado
+            return ;;
+        ambiguo_h)
+            ultimo=""; cuenta=0; ultimo_plano=0
+            return ;;
+        ambiguo)
+            ultimo=""; cuenta=0; ultimo_plano=0
+            return ;;
+    esac
+    ultimo_plano=0
+    if [ "$b" = "$ultimo" ]; then
+        cuenta=$((cuenta + 1))
+    else
+        ultimo=$b; cuenta=1
+    fi
+    publicar_estado
+    necesario=$MUESTRAS
+    [ "$b" = 2 ] && necesario=$MUESTRAS_180
+    [ "$cuenta" -lt "$necesario" ] && return
+    [ "$b" = "$aplicado" ] && return
+    manual_activo && return
+    ahora=$(date +%s)
+    [ $((ahora - ultimo_cambio)) -lt "$ESPERA_CAMBIO" ] && return
+    if rotar "$b"; then
+        aplicado=$b; ultimo_cambio=$ahora; ultimo_fallo=0
+        publicar_estado
+        log "rotacion $b aplicada (cuenta=$cuenta)"
+    else
+        # Sway aun no esta (arranque) o fallo puntual: reintentar sin inundar el log.
+        fallos=$((fallos + 1))
+        if [ $((ahora - ultimo_fallo)) -ge 30 ]; then
+            ultimo_fallo=$ahora
+            log "AVISO no se pudo fijar rotacion $b (intento $fallos); ¿sway arriba?"
+        fi
+    fi
+}
+
+es_autorotate_pid() {
+    [ -n "${1:-}" ] || return 1
+    [ -r "/proc/$1/cmdline" ] || return 1
+    c=$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)
+    case "$c" in
+        *"/salami-autorotate"|*"/salami-autorotate "*) return 0 ;;
+    esac
+    return 1
+}
+
+pedir_sensor() {
+    if [ -f "$PIDF" ]; then
+        p=$(cat "$PIDF" 2>/dev/null || echo "")
+        if es_autorotate_pid "$p"; then
+            return 1
+        fi
+    fi
+    t="$PIDF.$$"
+    echo $$ > "$t" && mv -f "$t" "$PIDF"
+    return $?
+}
+
+parar_demonio() {
+    p=""
+    [ -f "$PIDF" ] && p=$(cat "$PIDF" 2>/dev/null || echo "")
+    was=0
+    if [ -n "$p" ] && es_autorotate_pid "$p"; then
+        kill -TERM "$p" 2>/dev/null && was=1
+        sleep 1
+        kill -0 "$p" 2>/dev/null && es_autorotate_pid "$p" && kill -KILL "$p" 2>/dev/null
+    fi
+    # El cliente del sensor puede quedar huerfano; se limpia solo si su
+    # cmdline empieza por la ruta exacta (no un pkill -f amplio).
+    for d in /proc/[0-9]*; do
+        [ -r "$d/cmdline" ] || continue
+        c=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)
+        case "$c" in
+            /usr/local/bin/salami-ssc-accel|/usr/local/bin/salami-ssc-accel\ *)
+                pid=${d#/proc/}
+                [ "$pid" = "$$" ] || kill -TERM "$pid" 2>/dev/null
+                ;;
+        esac
+    done
+    rm -f "$PIDF"
+    log "parada manual (pid=${p:-ninguno} encontrado=$was)"
+    return 0
+}
+
+case "${1:-}" in
+    --fake)
+        shift
+        [ $# -ge 3 ] || { echo "uso: $0 --fake X Y Z" >&2; exit 2; }
+        sincronizar
+        b=$(bucket "$1" "$2" "$3")
+        echo "bucket=$b"
+        case "$b" in plano|ambiguo|ambiguo_h) exit 0 ;; esac
+        rotar "$b" && echo "aplicado=$b"
+        exit 0 ;;
+    --bucket)
+        shift
+        [ $# -ge 3 ] || { echo "uso: $0 --bucket X Y Z" >&2; exit 2; }
+        bucket "$1" "$2" "$3"
+        exit 0 ;;
+    --stdin)
+        sincronizar
+        while read -r x y z; do procesar "$x" "$y" "$z"; done
+        exit 0 ;;
+    --estado)
+        sincronizar
+        echo "aplicado=$aplicado ultimo=${ultimo:-ninguno} cuenta=$cuenta fallos=$fallos muestras=$muestras"
+        echo "muestras=$MUESTRAS muestras_180=$MUESTRAS_180 umbral_eje=$UMBRAL_EJE umbral_sec=$UMBRAL_SEC umbral_plano=$UMBRAL_PLANO horizontal=$HORIZONTAL"
+        [ -f "$MANUAL_MARKER" ] && echo "manual_hace=$(( $(date +%s) - $(cat "$MANUAL_MARKER" 2>/dev/null || echo 0) ))s"
+        [ -f "$OFF_MARKER" ] && echo "desactivada_por=$OFF_MARKER"
+        [ -f "$PIDF" ] && echo "pid=$(cat "$PIDF" 2>/dev/null)"
+        "$ROTAR" estado
+        exit 0 ;;
+    --parar)
+        parar_demonio
+        echo "autorotate parado"
+        exit 0 ;;
+    --svc|"") ;;
+    *)
+        echo "uso: $0 [--svc | --fake X Y Z | --bucket X Y Z | --stdin | --estado | --parar]" >&2
+        exit 2 ;;
+esac
+
+# --- demonio ---
+if [ -f "$OFF_MARKER" ]; then
+    log "desactivada por $OFF_MARKER; no arranco"
+    exit 0
+fi
+pedir_sensor || { echo "salami-autorotate: ya hay una instancia" >&2; exit 0; }
+FIFO=/run/salami/autorotate.$$.fifo
+trap 'rm -f "$FIFO" "$PIDF" 2>/dev/null' EXIT
+trap 'rm -f "$FIFO" "$PIDF" 2>/dev/null; log "salida por senal"; exit 0' INT TERM
+log "inicio (muestras=$MUESTRAS muestras_180=$MUESTRAS_180 umbral_eje=$UMBRAL_EJE umbral_sec=$UMBRAL_SEC umbral_plano=$UMBRAL_PLANO horizontal=$HORIZONTAL)"
+sincronizar
+
+SENSOR=/usr/local/bin/salami-ssc-accel
+while :; do
+    if [ ! -x "$SENSOR" ]; then
+        log "AVISO falta $SENSOR; espero 5 s"
+        sleep 5
+        continue
+    fi
+    # Vigilante de caudal: si el sensor se queda mudo, se relanza.
+    # El FIFO mantiene el bucle en este shell: el estado no vive en una subshell.
+    rm -f "$FIFO"
+    mkfifo "$FIFO" || { log "AVISO: no puedo crear $FIFO"; sleep 3; continue; }
+    "$SENSOR" 2>>"$LOG" > "$FIFO" &
+    spid=$!
+    while IFS= read -r x y z; do
+        procesar "$x" "$y" "$z"
+    done < "$FIFO"
+    wait "$spid" 2>/dev/null || true
+    rm -f "$FIFO"
+    log "salami-ssc-accel termino; reintento en 3 s"
+    sleep 3
+done

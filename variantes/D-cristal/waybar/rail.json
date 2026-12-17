@@ -1,0 +1,20 @@
+// SALAMI · variante D «Cristal» — barra lateral de vidrio (quick actions)
+{
+    "layer": "bottom",
+    "exclusive": false,
+    "position": "left",
+    "width": 54,
+    "margin-top": 150,
+    "margin-bottom": 150,
+    "spacing": 6,
+    "modules-center": ["custom/brillo+", "custom/brillo-", "custom/vol+", "custom/vol-", "custom/teclado", "custom/apps", "custom/camara", "custom/ajustes"],
+
+    "custom/brillo+": { "format": "☀+", "tooltip": false, "on-click": "/usr/local/bin/salami-brillo +10" },
+    "custom/brillo-": { "format": "☀-", "tooltip": false, "on-click": "/usr/local/bin/salami-brillo -10" },
+    "custom/vol+":    { "format": "V+", "tooltip": false, "on-click": "/usr/local/bin/salami-volumen +5" },
+    "custom/vol-":    { "format": "V-", "tooltip": false, "on-click": "/usr/local/bin/salami-volumen -5" },
+    "custom/teclado": { "format": "⌨", "tooltip": false, "on-click": "/usr/local/bin/salami-teclado" },
+    "custom/apps":    { "format": "⊞", "tooltip": false, "on-click": "/usr/local/bin/salami-lanzador" },
+    "custom/camara":  { "format": "◉", "tooltip": false, "on-click": "/usr/local/bin/salami-ui camara" },
+    "custom/ajustes": { "format": "⚙", "tooltip": false, "on-click": "/usr/local/bin/salami-ajustes" }
+}
