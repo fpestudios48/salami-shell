@@ -258,6 +258,9 @@ EXTERNOS = {
     # Lo instala el repo taller (salamid/salamid-instalar.sh); los scripts de
     # este repo son clientes que hablan con el helper root.
     "salami-ctl",
+    # Lanzador Landlock opcional; lo instala el taller. Si falta, salami-apps
+    # cae al lanzamiento sin sandbox.
+    "salami-app-run",
 }
 
 

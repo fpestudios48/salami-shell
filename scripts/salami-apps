@@ -8,6 +8,8 @@
 OUT=${SALAMI_APPS_OUT:-/run/salami/apps}
 FAV=${SALAMI_FAVORITOS:-/home/salami/.config/salami/favoritos}
 DESK=${SALAMI_DESKTOP_DIR:-/usr/share/applications}
+SANDBOX=${SALAMI_APP_SANDBOX:-/usr/local/bin/salami-app-run}
+[ -x "$SANDBOX" ] || SANDBOX=
 LOCK="${OUT}.lock"
 TMP="${OUT}.$$.tmp"
 APPS="${OUT}.$$.apps"
@@ -54,9 +56,17 @@ for f in "$DESK"/*.desktop; do
     n=$(limpiar_campo "$n")
     g=$(printf '%s' "$n" | cut -c1 | tr "[:lower:]" "[:upper:]")
     if [ "$n" = "Web" ]; then
-        emitir A "$n" "$g" /usr/local/bin/salami-navegador >> "$APPS"
+        if [ -n "$SANDBOX" ]; then
+            emitir A "$n" "$g" "$SANDBOX" /usr/local/bin/salami-navegador >> "$APPS"
+        else
+            emitir A "$n" "$g" /usr/local/bin/salami-navegador >> "$APPS"
+        fi
     else
-        emitir A "$n" "$g" gtk-launch "$bn" >> "$APPS"
+        if [ -n "$SANDBOX" ]; then
+            emitir A "$n" "$g" "$SANDBOX" gtk-launch "$bn" >> "$APPS"
+        else
+            emitir A "$n" "$g" gtk-launch "$bn" >> "$APPS"
+        fi
     fi
 done
 
